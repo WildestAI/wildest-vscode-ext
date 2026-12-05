@@ -35,6 +35,8 @@ import {
 	evaluateWarmHistoryBudget,
 } from './utils/historyPerformanceBudget';
 import { evaluateStructuralDiffBudget } from './utils/diffGraphPerformanceBudget';
+import { collectWorkspaceProgressTimeline } from './services/ProjectProgressService';
+import { formatProjectProgressReport } from './utils/projectProgressReport';
 
 async function buildRuntimeDiagnosticsReport(context: vscode.ExtensionContext): Promise<{
 	report: string;
@@ -277,6 +279,19 @@ export function activate(context: vscode.ExtensionContext) {
 			void vscode.window.showInformationMessage(presentation.message);
 		} else {
 			void vscode.window.showWarningMessage(presentation.message);
+		}
+	}));
+
+	const projectProgressOutput = vscode.window.createOutputChannel('WildestAI Project Progress');
+	context.subscriptions.push(projectProgressOutput);
+	context.subscriptions.push(vscode.commands.registerCommand('wildestai.showProjectProgress', async () => {
+		try {
+			const timeline = await collectWorkspaceProgressTimeline();
+			projectProgressOutput.clear();
+			projectProgressOutput.appendLine(formatProjectProgressReport(timeline));
+			projectProgressOutput.show(true);
+		} catch {
+			void vscode.window.showErrorMessage('WildestAI could not collect local project progress. Check that the workspace repositories are available, then try again.');
 		}
 	}));
 

@@ -1,9 +1,9 @@
 import * as assert from 'assert';
-import { createRuntimeHealthRefreshGate } from '../utils/runtimeHealthRefresh';
+import { createLatestRequestGate } from '../utils/runtimeHealthRefresh';
 
-suite('createRuntimeHealthRefreshGate', () => {
+suite('createLatestRequestGate', () => {
 	test('rejects an older result after a newer refresh starts', () => {
-		const gate = createRuntimeHealthRefreshGate();
+		const gate = createLatestRequestGate();
 		const isFirstCurrent = gate.start();
 		const isSecondCurrent = gate.start();
 

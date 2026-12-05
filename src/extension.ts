@@ -24,8 +24,9 @@ import { AiProviderId, AiProviderProfile, AiProviderProfileService } from './ser
 import { formatRuntimeDiagnosticsReport } from './utils/runtimeDiagnosticsReport';
 import { redactDiagnostics } from './utils/redactDiagnostics';
 import { presentRuntimeHealth } from './utils/runtimeHealthPresentation';
+import { presentRuntimeHealthFailure } from './utils/runtimeHealthFailurePresentation';
 import { getRuntimeHealthRemediation } from './utils/runtimeHealthRemediation';
-import { createRuntimeHealthRefreshGate } from './utils/runtimeHealthRefresh';
+import { createLatestRequestGate } from './utils/runtimeHealthRefresh';
 import { presentRuntimeHealthRecheck } from './utils/runtimeHealthRecheckPresentation';
 import { presentProviderPreflight } from './utils/providerPreflightPresentation';
 import {
@@ -296,6 +297,23 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 	}));
 
+	const projectProgressOutput = vscode.window.createOutputChannel('WildestAI Project Progress');
+	context.subscriptions.push(projectProgressOutput);
+	const projectProgressRequestGate = createLatestRequestGate();
+	context.subscriptions.push(vscode.commands.registerCommand('wildestai.showProjectProgress', async () => {
+		const isCurrentRequest = projectProgressRequestGate.start();
+		try {
+			const timeline = await collectWorkspaceProgressTimeline();
+			if (!isCurrentRequest()) { return; }
+			projectProgressOutput.clear();
+			projectProgressOutput.appendLine(formatProjectProgressReport(timeline));
+			projectProgressOutput.show(true);
+		} catch {
+			if (!isCurrentRequest()) { return; }
+			void vscode.window.showErrorMessage('WildestAI could not collect local project progress. Check that the workspace repositories are available, then try again.');
+		}
+	}));
+
 	const runtimeDiagnosticsOutput = vscode.window.createOutputChannel('WildestAI Diagnostics');
 	context.subscriptions.push(runtimeDiagnosticsOutput);
 	const runtimeHealthStatus = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
@@ -304,12 +322,27 @@ export function activate(context: vscode.ExtensionContext) {
 	runtimeHealthStatus.tooltip = 'Checking WildestAI runtime health…';
 	runtimeHealthStatus.show();
 	context.subscriptions.push(runtimeHealthStatus);
-	const runtimeHealthRefreshGate = createRuntimeHealthRefreshGate();
+	const runtimeHealthRefreshGate = createLatestRequestGate();
 	const refreshRuntimeHealthStatus = async (refreshDiagnosticsOutput = false) => {
 		const isCurrentRefresh = runtimeHealthRefreshGate.start();
-		const runtimeReport = await buildRuntimeDiagnosticsReport(context);
+		let runtimeReport: Awaited<ReturnType<typeof buildRuntimeDiagnosticsReport>>;
+		try {
+			runtimeReport = await buildRuntimeDiagnosticsReport(context);
+		} catch (error) {
+			if (!isCurrentRefresh()) {
+				return { kind: 'superseded' } as const;
+			}
+			const failure = presentRuntimeHealthFailure(error);
+			runtimeHealthStatus.text = failure.text;
+			runtimeHealthStatus.tooltip = failure.tooltip;
+			if (refreshDiagnosticsOutput) {
+				runtimeDiagnosticsOutput.clear();
+				runtimeDiagnosticsOutput.appendLine(failure.diagnostics);
+			}
+			return { kind: 'failed' } as const;
+		}
 		if (!isCurrentRefresh()) {
-			return runtimeReport;
+			return { kind: 'superseded' } as const;
 		}
 		runtimeHealthStatus.text = presentRuntimeHealth(
 			runtimeReport.diagnostics,
@@ -321,7 +354,7 @@ export function activate(context: vscode.ExtensionContext) {
 			runtimeDiagnosticsOutput.clear();
 			runtimeDiagnosticsOutput.appendLine(runtimeReport.report);
 		}
-		return runtimeReport;
+		return { kind: 'report', report: runtimeReport } as const;
 	};
 	context.subscriptions.push(vscode.workspace.onDidChangeConfiguration((event) => {
 		if (event.affectsConfiguration('wildestai.ai.providerProfile')) {
@@ -330,7 +363,16 @@ export function activate(context: vscode.ExtensionContext) {
 	}));
 	void refreshRuntimeHealthStatus();
 	context.subscriptions.push(vscode.commands.registerCommand('wildestai.showRuntimeDiagnostics', async () => {
-		const runtimeReport = await buildRuntimeDiagnosticsReport(context);
+		let runtimeReport: Awaited<ReturnType<typeof buildRuntimeDiagnosticsReport>>;
+		try {
+			runtimeReport = await buildRuntimeDiagnosticsReport(context);
+		} catch (error) {
+			const failure = presentRuntimeHealthFailure(error);
+			runtimeDiagnosticsOutput.clear();
+			runtimeDiagnosticsOutput.appendLine(failure.diagnostics);
+			runtimeDiagnosticsOutput.show(true);
+			return;
+		}
 		runtimeDiagnosticsOutput.clear();
 		runtimeDiagnosticsOutput.appendLine(runtimeReport.report);
 		runtimeDiagnosticsOutput.show(true);
@@ -363,7 +405,15 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 	}));
 	context.subscriptions.push(vscode.commands.registerCommand('wildestai.recheckRuntimeHealth', async () => {
-		const runtimeReport = await refreshRuntimeHealthStatus(true);
+		const refresh = await refreshRuntimeHealthStatus(true);
+		if (refresh.kind === 'superseded') {
+			return;
+		}
+		if (refresh.kind === 'failed') {
+			void vscode.window.showWarningMessage('WildestAI could not complete the runtime health check. Open Runtime Diagnostics for redacted details.');
+			return;
+		}
+		const runtimeReport = refresh.report;
 		const presentation = presentRuntimeHealthRecheck(
 			runtimeReport.diagnostics,
 			runtimeReport.probe,

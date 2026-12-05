@@ -1,32 +1,63 @@
-import { ProgressTimeline } from './progressTimeline';
+import { ProgressEvent, ProgressTimeline } from './progressTimeline';
+
+function eventLinkSummary(event: ProgressEvent): string | undefined {
+	const parts: string[] = [];
+	if (event.links.commit) {
+		parts.push(`commit ${event.links.commit}`);
+	}
+	if (event.links.file) {
+		parts.push(`file ${event.links.file}`);
+	}
+	if (event.links.diff) {
+		parts.push(`diff ${event.links.diff.base}..${event.links.diff.head}`);
+	}
+	if (event.links.graphFocus?.commit) {
+		parts.push(`DiffGraph ${event.links.graphFocus.commit}`);
+	}
+	if (event.links.graphFocus?.paths?.length) {
+		parts.push(`DiffGraph paths ${event.links.graphFocus.paths.join(', ')}`);
+	}
+	return parts.length > 0 ? parts.join('; ') : undefined;
+}
 
 /**
- * Render the observed project-progress timeline for VS Code's local Output
- * panel. The report is intentionally a local view: it performs no network
- * request, task-status inference, or telemetry collection.
+ * Format local, observed progress evidence for VS Code's output channel.
+ * The caller owns opening the channel; this formatter performs no I/O and
+ * deliberately contains no provider, telemetry, or source-content output.
  */
 export function formatProjectProgressReport(timeline: ProgressTimeline): string {
 	const repositories = new Map(timeline.repositories.map(repository => [repository.id, repository.name]));
 	const lines = [
-		'WildestAI local project progress',
-		`Timeline schema: v${timeline.version}`,
-		'Privacy: local-only (no source, commit, or telemetry data is sent by this report)',
-		`Repositories: ${timeline.repositories.map(repository => repository.name).join(', ') || 'none detected'}`,
-		`Needs attention: ${timeline.attention.length === 0 ? 'nothing observed' : timeline.attention.map(item => item.reason.replace('-', ' ')).join(', ')}`,
+		'WildestAI Project Progress (local-only)',
+		`Timeline version: ${timeline.version}`,
+		`Active repository: ${timeline.activeRepositoryId ? repositories.get(timeline.activeRepositoryId) ?? timeline.activeRepositoryId : 'none'}`,
+		`Repositories: ${timeline.repositories.map(repository => repository.name).join(', ') || 'none'}`,
 		'',
+		'Needs attention:',
 	];
-
-	if (timeline.events.length === 0) {
-		lines.push('No Git activity observed in the open workspace repositories.');
-		return lines.join('\n');
+	if (timeline.attention.length === 0) {
+		lines.push('- Nothing currently needs attention from observed local evidence.');
+	} else {
+		for (const item of timeline.attention) {
+			const event = timeline.events.find(candidate => candidate.id === item.eventId);
+			if (event) {
+				lines.push(`- ${event.summary} (${item.reason.replace('-', ' ')})`);
+			}
+		}
 	}
-
-	lines.push('Observed evidence (newest first):');
-	for (const event of timeline.events) {
-		const repository = repositories.get(event.repositoryId) ?? 'unknown repository';
-		const status = event.checkStatus ? ` [${event.checkStatus}]` : '';
-		const commit = event.links.commit ? ` (${event.links.commit})` : '';
-		lines.push(`- ${event.occurredAt} — ${repository} — ${event.kind}${status}: ${event.summary}${commit}`);
+	lines.push('', 'Recent evidence:');
+	if (timeline.events.length === 0) {
+		lines.push('- No local Git evidence is available yet.');
+	} else {
+		for (const event of timeline.events) {
+			const repository = repositories.get(event.repositoryId) ?? event.repositoryId;
+			const checkStatus = event.checkStatus ? ` [${event.checkStatus}]` : '';
+			lines.push(`- ${event.occurredAt} | ${repository} | ${event.kind}${checkStatus}: ${event.summary}`);
+			const links = eventLinkSummary(event);
+			if (links) {
+				lines.push(`  ${links}`);
+			}
+		}
 	}
 	return lines.join('\n');
 }

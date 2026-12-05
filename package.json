@@ -94,6 +94,12 @@
         "icon": "$(refresh)"
       },
       {
+        "command": "wildestai.showProjectProgress",
+        "title": "Wildest AI: Show Project Progress",
+        "icon": "$(pulse)",
+        "category": "Wildest AI"
+      },
+      {
         "command": "wildestai.showHistoryPerformanceDiagnostics",
         "title": "Wildest AI: Show History Performance",
         "category": "Wildest AI"

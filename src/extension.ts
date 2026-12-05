@@ -34,6 +34,8 @@ import {
 	evaluateWarmHistoryBudget,
 } from './utils/historyPerformanceBudget';
 import { evaluateStructuralDiffBudget } from './utils/diffGraphPerformanceBudget';
+import { collectWorkspaceProgressTimeline } from './services/ProjectProgressService';
+import { formatProjectProgressReport } from './utils/projectProgressReport';
 
 async function buildRuntimeDiagnosticsReport(context: vscode.ExtensionContext): Promise<{
 	report: string;
@@ -120,6 +122,21 @@ export function activate(context: vscode.ExtensionContext) {
 	// Register history refresh command
 	context.subscriptions.push(vscode.commands.registerCommand('wildestai.refreshHistory', async () => {
 		await historyProvider.refresh();
+	}));
+
+	const projectProgressOutput = vscode.window.createOutputChannel('WildestAI Project Progress');
+	context.subscriptions.push(projectProgressOutput);
+	context.subscriptions.push(vscode.commands.registerCommand('wildestai.showProjectProgress', async () => {
+		try {
+			const timeline = await collectWorkspaceProgressTimeline();
+			projectProgressOutput.clear();
+			projectProgressOutput.appendLine(formatProjectProgressReport(timeline));
+			projectProgressOutput.show(true);
+		} catch (error) {
+			void vscode.window.showErrorMessage(error instanceof Error
+				? `Could not collect local project progress: ${error.message}`
+				: 'Could not collect local project progress.');
+		}
 	}));
 
 	const historyPerformanceOutput = vscode.window.createOutputChannel('WildestAI Performance');

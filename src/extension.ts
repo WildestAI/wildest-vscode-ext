@@ -125,21 +125,6 @@ export function activate(context: vscode.ExtensionContext) {
 		await historyProvider.refresh();
 	}));
 
-	const projectProgressOutput = vscode.window.createOutputChannel('WildestAI Project Progress');
-	context.subscriptions.push(projectProgressOutput);
-	context.subscriptions.push(vscode.commands.registerCommand('wildestai.showProjectProgress', async () => {
-		try {
-			const timeline = await collectWorkspaceProgressTimeline();
-			projectProgressOutput.clear();
-			projectProgressOutput.appendLine(formatProjectProgressReport(timeline));
-			projectProgressOutput.show(true);
-		} catch (error) {
-			void vscode.window.showErrorMessage(error instanceof Error
-				? `Could not collect local project progress: ${error.message}`
-				: 'Could not collect local project progress.');
-		}
-	}));
-
 	const historyPerformanceOutput = vscode.window.createOutputChannel('WildestAI Performance');
 	context.subscriptions.push(historyPerformanceOutput);
 	context.subscriptions.push(vscode.commands.registerCommand('wildestai.showDiffGraphPerformanceDiagnostics', () => {

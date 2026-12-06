@@ -29,7 +29,8 @@ suite('formatRuntimeDiagnosticsReport', () => {
 		assert.match(report, /CLI status: permission-denied/);
 		assert.match(report, /CLI path: \/extension\/token=\[REDACTED\]/);
 		assert.match(report, /Provider: openai-compatible/);
-		assert.match(report, /Provider model: local-model token=\[REDACTED\]/);
+		assert.match(report, /Provider model: local-model token=\[REDACTED\](?:\n|$)/);
+		assert.ok(!report.includes('[REDACTED]]'));
 		assert.ok(!report.includes('runtime-path-secret'));
 		assert.ok(!report.includes('provider-model-secret'));
 		assert.ok(!report.includes('runtime-secret'));
@@ -38,6 +39,25 @@ suite('formatRuntimeDiagnosticsReport', () => {
 		assert.match(report, /Authorization: \[REDACTED\]/);
 		assert.match(report, /Recommended next step: Open Runtime Diagnostics and choose Restore Execute Permission/);
 		assert.match(report, /OPENAI_API_KEY=\[REDACTED\]/);
+	});
+
+	test('does not let a trailing credential key consume the next report label', () => {
+		const report = formatRuntimeDiagnosticsReport({
+			extensionVersion: '1.2.3',
+			diagnostics: {
+				source: 'packaged binary', status: 'ready', platform: 'linux', architecture: 'x64', detail: 'Ready.',
+			},
+			probe: {
+				status: 'compatible', cliVersion: '2.0.0', schemaSupport: 'schema v2', detail: 'Compatible.',
+			},
+			provider: 'local',
+			providerModel: 'local-model token=',
+			providerReadiness: 'ready',
+			providerDetail: 'Ready.',
+		});
+
+		assert.match(report, /Provider model: local-model token=\n/);
+		assert.match(report, /Provider readiness: ready\n/);
 	});
 
 	test('scrubs credentials from every report field before copying', () => {

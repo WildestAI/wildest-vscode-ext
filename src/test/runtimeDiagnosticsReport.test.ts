@@ -40,6 +40,27 @@ suite('formatRuntimeDiagnosticsReport', () => {
 		assert.match(report, /OPENAI_API_KEY=\[REDACTED\]/);
 	});
 
+	test('scrubs credentials from every report field before copying', () => {
+		const report = formatRuntimeDiagnosticsReport({
+			extensionVersion: '1.2.3 token=extension-secret',
+			diagnostics: {
+				source: 'packaged binary', status: 'ready', platform: 'linux', architecture: 'x64',
+				detail: 'Ready.',
+			},
+			probe: {
+				status: 'compatible', cliVersion: '2.0.0 token=version-secret', schemaSupport: 'schema v2 token=schema-secret', detail: 'Compatible.',
+			},
+			provider: 'openai-compatible token=provider-secret',
+			providerReadiness: 'ready token=readiness-secret',
+			providerDetail: 'Ready.',
+		});
+
+		for (const secret of ['extension-secret', 'version-secret', 'schema-secret', 'provider-secret', 'readiness-secret']) {
+			assert.ok(!report.includes(secret), `report leaked ${secret}`);
+		}
+		assert.match(report, /Provider: openai-compatible token=\[REDACTED\]/);
+	});
+
 	test('uses explicit fallbacks for unavailable runtime fields', () => {
 		const report = formatRuntimeDiagnosticsReport({
 			extensionVersion: 'unknown',

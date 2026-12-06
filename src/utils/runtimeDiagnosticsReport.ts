@@ -56,7 +56,7 @@ export interface RuntimeDiagnosticsReportInput {
  */
 export function formatRuntimeDiagnosticsReport(input: RuntimeDiagnosticsReportInput): string {
 	const { diagnostics, probe } = input;
-	return [
+	const report = [
 		'WildestAI runtime diagnostics',
 		`Extension version: ${input.extensionVersion}`,
 		`CLI source: ${diagnostics.source}`,
@@ -74,4 +74,10 @@ export function formatRuntimeDiagnosticsReport(input: RuntimeDiagnosticsReportIn
 		`Provider details: ${redactDiagnostics(input.providerDetail)}`,
 		`Recommended next step: ${getRuntimeDiagnosticsRecommendation(diagnostics, probe, input.providerReadiness)}`,
 	].join('\n');
+
+	// Treat the report as a whole as an external-support surface. Individual
+	// fields are currently constrained, but applying the final scrub prevents a
+	// future provider, version, or readiness value from accidentally becoming a
+	// credential-bearing escape hatch.
+	return redactDiagnostics(report);
 }

@@ -77,16 +77,18 @@ suite('formatRuntimeDiagnosticsReport', () => {
 		assert.match(recommendation, /without network access/);
 	});
 
-	test('recommends repairing a missing development environment instead of reinstalling the extension', () => {
-		const recommendation = getRuntimeDiagnosticsRecommendation({
-			source: 'development environment', status: 'missing', platform: 'linux', architecture: 'x64', detail: 'Missing.',
-		}, {
-			status: 'unavailable', cliVersion: 'not available', schemaSupport: 'not checked', detail: 'Not run.',
-		}, 'ready');
+	for (const status of ['missing', 'invalid'] as const) {
+		test(`recommends repairing a ${status} development environment instead of reinstalling the extension`, () => {
+			const recommendation = getRuntimeDiagnosticsRecommendation({
+				source: 'development environment', status, platform: 'linux', architecture: 'x64', detail: `${status}.`,
+			}, {
+				status: 'unavailable', cliVersion: 'not available', schemaSupport: 'not checked', detail: 'Not run.',
+			}, 'ready');
 
-		assert.match(recommendation, /WILDEST_VENV_PATH/);
-		assert.match(recommendation, /development virtual environment/);
-	});
+			assert.match(recommendation, /WILDEST_VENV_PATH/);
+			assert.match(recommendation, /development virtual environment/);
+		});
+	}
 
 	test('recommends local probe troubleshooting when schema compatibility was not checked', () => {
 		const recommendation = getRuntimeDiagnosticsRecommendation({

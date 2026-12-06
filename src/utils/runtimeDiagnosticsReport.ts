@@ -7,7 +7,7 @@ export function getRuntimeDiagnosticsRecommendation(
 	providerReadiness: string,
 ): string {
 	if (diagnostics.status !== 'ready') {
-		if (diagnostics.source === 'development environment' && diagnostics.status === 'missing') {
+		if (diagnostics.source === 'development environment' && (diagnostics.status === 'missing' || diagnostics.status === 'invalid')) {
 			return 'Correct WILDEST_VENV_PATH or recreate the development virtual environment, then recheck Runtime Health.';
 		}
 		if (diagnostics.status === 'permission-denied') {

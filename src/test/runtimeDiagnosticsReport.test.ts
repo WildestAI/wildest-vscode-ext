@@ -76,4 +76,26 @@ suite('formatRuntimeDiagnosticsReport', () => {
 
 		assert.match(recommendation, /without network access/);
 	});
+
+	test('recommends repairing a missing development environment instead of reinstalling the extension', () => {
+		const recommendation = getRuntimeDiagnosticsRecommendation({
+			source: 'development environment', status: 'missing', platform: 'linux', architecture: 'x64', detail: 'Missing.',
+		}, {
+			status: 'unavailable', cliVersion: 'not available', schemaSupport: 'not checked', detail: 'Not run.',
+		}, 'ready');
+
+		assert.match(recommendation, /WILDEST_VENV_PATH/);
+		assert.match(recommendation, /development virtual environment/);
+	});
+
+	test('recommends local probe troubleshooting when schema compatibility was not checked', () => {
+		const recommendation = getRuntimeDiagnosticsRecommendation({
+			source: 'packaged binary', status: 'ready', platform: 'linux', architecture: 'x64', detail: 'Ready.',
+		}, {
+			status: 'unavailable', cliVersion: 'unknown', schemaSupport: 'not checked', detail: 'Probe failed.',
+		}, 'ready');
+
+		assert.match(recommendation, /wild diff --format json/);
+		assert.ok(!recommendation.includes('compatible versioned DiffGraph JSON schema'));
+	});
 });

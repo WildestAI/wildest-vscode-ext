@@ -7,6 +7,9 @@ export function getRuntimeDiagnosticsRecommendation(
 	providerReadiness: string,
 ): string {
 	if (diagnostics.status !== 'ready') {
+		if (diagnostics.source === 'development environment' && diagnostics.status === 'missing') {
+			return 'Correct WILDEST_VENV_PATH or recreate the development virtual environment, then recheck Runtime Health.';
+		}
 		if (diagnostics.status === 'permission-denied') {
 			return diagnostics.source === 'packaged binary'
 				? 'Open Runtime Diagnostics and choose Restore Execute Permission. If repair is unavailable, reinstall the extension from a trusted source, then recheck.'
@@ -16,6 +19,10 @@ export function getRuntimeDiagnosticsRecommendation(
 			return 'Use a supported macOS, Windows, or Linux architecture, then reinstall the matching extension release.';
 		}
 		return 'Reinstall the extension from a trusted source to restore its packaged CLI, then recheck Runtime Health.';
+	}
+
+	if (probe.status === 'unavailable') {
+		return 'Recheck Runtime Health. If the probe still fails, run the selected CLI with --version and test wild diff --format json in a Git repository.';
 	}
 
 	if (probe.status !== 'compatible') {

@@ -1,6 +1,38 @@
 import { CliRuntimeDiagnostics, CliRuntimeProbe } from '../services/CliService';
 import { redactDiagnostics } from './redactDiagnostics';
 
+export function getRuntimeDiagnosticsRecommendation(
+	diagnostics: CliRuntimeDiagnostics,
+	probe: CliRuntimeProbe,
+	providerReadiness: string,
+): string {
+	if (diagnostics.status !== 'ready') {
+		if (diagnostics.status === 'permission-denied') {
+			return diagnostics.source === 'packaged binary'
+				? 'Open Runtime Diagnostics and choose Restore Execute Permission. If repair is unavailable, reinstall the extension from a trusted source, then recheck.'
+				: 'Restore execute permission for the development CLI or recreate its virtual environment, then recheck.';
+		}
+		if (diagnostics.status === 'unsupported') {
+			return 'Use a supported macOS, Windows, or Linux architecture, then reinstall the matching extension release.';
+		}
+		return 'Reinstall the extension from a trusted source to restore its packaged CLI, then recheck Runtime Health.';
+	}
+
+	if (probe.status !== 'compatible') {
+		return probe.status === 'timed-out'
+			? 'Recheck Runtime Health. If the probe keeps timing out, verify that the packaged CLI can run locally without network access.'
+			: 'Install a CLI release with a compatible versioned DiffGraph JSON schema, then recheck Runtime Health.';
+	}
+
+	if (providerReadiness === 'needs-configuration') {
+		return 'Configure an optional AI prose provider, or disable AI prose to continue with deterministic Git and DiffGraph workflows.';
+	}
+
+	return providerReadiness === 'disabled'
+		? 'AI prose is intentionally off; deterministic Git and DiffGraph workflows are ready.'
+		: 'Runtime health checks passed.';
+}
+
 export interface RuntimeDiagnosticsReportInput {
 	extensionVersion: string;
 	diagnostics: CliRuntimeDiagnostics;
@@ -33,5 +65,6 @@ export function formatRuntimeDiagnosticsReport(input: RuntimeDiagnosticsReportIn
 		`Provider model: ${input.providerModel ? redactDiagnostics(input.providerModel) : 'not applicable'}`,
 		`Provider readiness: ${input.providerReadiness}`,
 		`Provider details: ${redactDiagnostics(input.providerDetail)}`,
+		`Recommended next step: ${getRuntimeDiagnosticsRecommendation(diagnostics, probe, input.providerReadiness)}`,
 	].join('\n');
 }

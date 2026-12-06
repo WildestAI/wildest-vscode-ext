@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { formatRuntimeDiagnosticsReport } from '../utils/runtimeDiagnosticsReport';
+import { formatRuntimeDiagnosticsReport, getRuntimeDiagnosticsRecommendation } from '../utils/runtimeDiagnosticsReport';
 
 suite('formatRuntimeDiagnosticsReport', () => {
 	test('includes actionable runtime state while redacting credentials', () => {
@@ -36,6 +36,7 @@ suite('formatRuntimeDiagnosticsReport', () => {
 		assert.ok(!report.includes('probe-secret'));
 		assert.ok(!report.includes('user:provider-secret'));
 		assert.match(report, /Authorization: \[REDACTED\]/);
+		assert.match(report, /Recommended next step: Open Runtime Diagnostics and choose Restore Execute Permission/);
 		assert.match(report, /OPENAI_API_KEY=\[REDACTED\]/);
 	});
 
@@ -54,5 +55,25 @@ suite('formatRuntimeDiagnosticsReport', () => {
 
 		assert.match(report, /CLI path: not available/);
 		assert.match(report, /Provider model: not applicable/);
+	});
+
+	test('recommends a safe, deterministic path when optional AI is not configured', () => {
+		const recommendation = getRuntimeDiagnosticsRecommendation({
+			source: 'packaged binary', status: 'ready', platform: 'linux', architecture: 'x64', detail: 'Ready.',
+		}, {
+			status: 'compatible', cliVersion: '1.2.3', schemaSupport: 'schema v2', detail: 'Compatible.',
+		}, 'needs-configuration');
+
+		assert.strictEqual(recommendation, 'Configure an optional AI prose provider, or disable AI prose to continue with deterministic Git and DiffGraph workflows.');
+	});
+
+	test('distinguishes a timed-out compatibility probe from a schema mismatch', () => {
+		const recommendation = getRuntimeDiagnosticsRecommendation({
+			source: 'packaged binary', status: 'ready', platform: 'linux', architecture: 'x64', detail: 'Ready.',
+		}, {
+			status: 'timed-out', cliVersion: 'unknown', schemaSupport: 'not checked', detail: 'Timed out.',
+		}, 'ready');
+
+		assert.match(recommendation, /without network access/);
 	});
 });

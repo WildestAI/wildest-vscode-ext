@@ -15,7 +15,17 @@ export function redactDiagnostics(value: string): string {
 			/(https?:\/\/)([^\s/@:]+):([^\s/@]+)@/gi,
 			'$1[REDACTED]:[REDACTED]@',
 		)
-		// Split jammed quoted assignments so redacting one value cannot hide the next key.
+		// Split jammed assignments so redacting one value cannot hide the next key.
+		// A prior scrubbed marker can be followed immediately by the next key, which
+		// otherwise makes its opening quote look like the preceding value's close.
+		.replace(
+			/(\[REDACTED\])"(?=(?:api[_-]?key|token|secret|password)["']?[ \t]*:)/gi,
+			'$1"\n"',
+		)
+		.replace(
+			/(\[REDACTED\])(?=(?:(?:[A-Z][A-Z0-9_]*_)?(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD))[ \t]*[=:])/gi,
+			'$1"\n',
+		)
 		.replace(
 			/(["'])(?=(?:(?:["']?(?:api[_-]?key|token|secret|password)["']?[ \t]*:)|(?:(?:[A-Z][A-Z0-9_]*_)?(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD)[ \t]*[=:])))/gi,
 			'\n$1$1',

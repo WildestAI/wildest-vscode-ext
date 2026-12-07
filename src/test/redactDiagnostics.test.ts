@@ -125,7 +125,28 @@ suite('redactDiagnostics', () => {
 		assert.match(redacted, /PASSWORD=\[REDACTED\]/);
 	});
 
-	test('keeps report labels and redacts quoted credentials across empty continuation lines', () => {
+	test('redacts assignments jammed after an existing marker', () => {
+		const detail = [
+			'Authorization: "[REDACTED]"token": "second-json-secret"',
+			'"token": "[REDACTED]"password": "second-password-secret"',
+			'token="[REDACTED]PASSWORD="second-environment-secret"',
+		].join('\n');
+
+		const redacted = redactDiagnostics(detail);
+
+		for (const secret of [
+			'second-json-secret',
+			'second-password-secret',
+			'second-environment-secret',
+		]) {
+			assert.ok(!redacted.includes(secret), `diagnostics leaked ${secret}`);
+		}
+		assert.match(redacted, /token": \[REDACTED\]/);
+		assert.match(redacted, /password": \[REDACTED\]/);
+		assert.match(redacted, /PASSWORD=\[REDACTED\]/);
+	});
+
+	 test('keeps report labels and redacts quoted credentials across empty continuation lines', () => {
 		const detail = [
 			'Authorization:\n  Basic\nProvider readiness: ready',
 			'Authorization: Bearer "first-authorization-secret\n\n  second-authorization-secret"',

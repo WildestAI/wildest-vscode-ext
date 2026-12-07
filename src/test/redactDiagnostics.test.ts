@@ -56,4 +56,27 @@ suite('redactDiagnostics', () => {
 		const detail = 'The CLI health probe failed. Reinstall the extension and run wild --version.';
 		assert.strictEqual(redactDiagnostics(detail), detail);
 	});
+
+	test('redacts indented credential continuations without consuming report labels', () => {
+		const detail = [
+			'Authorization:\n  Basic private-basic-credential',
+			'"token":\n  "private-json-credential"',
+			'token="first-private-line\n  second-private-line"',
+			'Provider readiness: ready',
+		].join('\n');
+
+		const redacted = redactDiagnostics(detail);
+
+		for (const secret of [
+			'private-basic-credential',
+			'private-json-credential',
+			'first-private-line',
+			'second-private-line',
+		]) {
+			assert.ok(!redacted.includes(secret), `diagnostics leaked ${secret}`);
+		}
+		assert.match(redacted, /Authorization:\n  \[REDACTED\]/);
+		assert.match(redacted, /"token":\n  \[REDACTED\]/);
+		assert.match(redacted, /token=\[REDACTED\]\nProvider readiness: ready/);
+	});
 });

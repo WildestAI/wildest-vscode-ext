@@ -16,15 +16,15 @@ export function redactDiagnostics(value: string): string {
 			'$1[REDACTED]:[REDACTED]@',
 		)
 		.replace(
-			/\b(authorization[ \t]*:[ \t]*)(?:(?:Bearer|Basic)\s+)?(?!\[REDACTED\])(?:"[^"\r\n]*"?|'[^'\r\n]*'?|[^\s,;"'}\]]+)/gi,
+			/\b(authorization[ \t]*:[ \t]*(?:\r?\n[ \t]+)?)(?:(?:Bearer|Basic)\s+)?(?!\[REDACTED\])(?:"(?:[^"\r\n]|\r?\n[ \t]+)*"?|'(?:[^'\r\n]|\r?\n[ \t]+)*'?|[^\s,;"'}\]]+)/gi,
 			'$1[REDACTED]',
 		)
 		.replace(
-			/(["'](?:api[_-]?key|token|secret|password)["'][ \t]*:[ \t]*)(?!\[REDACTED\])(?:"[^"\r\n]*"?|'[^'\r\n]*'?|[^\s,"'}\]&]+)/gi,
+			/(["'](?:api[_-]?key|token|secret|password)["'][ \t]*:[ \t]*(?:\r?\n[ \t]+)?)(?!\[REDACTED\])(?:"(?:[^"\r\n]|\r?\n[ \t]+)*"?|'(?:[^'\r\n]|\r?\n[ \t]+)*'?|[^\s,"'}\]&]+)/gi,
 			'$1[REDACTED]',
 		)
 		.replace(
-			/\b((?:(?:[A-Z][A-Z0-9_]*_)?(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD)|api[_-]?key|token|secret|password)[ \t]*[=:][ \t]*(?:\r?\n[ \t]+)?)(?!\[REDACTED\])(?:"[^"\r\n]*"?|'[^'\r\n]*'?|[^\s,"'}\]&]+)/gi,
+			/\b((?:(?:[A-Z][A-Z0-9_]*_)?(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD)|api[_-]?key|token|secret|password)[ \t]*[=:][ \t]*(?:\r?\n[ \t]+)?)(?!\[REDACTED\])(?:"(?:[^"\r\n]|\r?\n[ \t]+)*"?|'(?:[^'\r\n]|\r?\n[ \t]+)*'?|[^\s,"'}\]&]+)/gi,
 			'$1[REDACTED]',
 		)
 		.replace(

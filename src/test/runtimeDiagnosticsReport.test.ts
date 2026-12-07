@@ -60,6 +60,47 @@ suite('formatRuntimeDiagnosticsReport', () => {
 		assert.match(report, /Provider readiness: ready\n/);
 	});
 
+	test('redacts a credential value on the next line without consuming report labels', () => {
+		const report = formatRuntimeDiagnosticsReport({
+			extensionVersion: '1.2.3',
+			diagnostics: {
+				source: 'packaged binary', status: 'ready', platform: 'linux', architecture: 'x64', detail: 'Ready.',
+			},
+			probe: {
+				status: 'compatible', cliVersion: '2.0.0', schemaSupport: 'schema v2', detail: 'Compatible.',
+			},
+			provider: 'local',
+			providerModel: 'local-model api_key:\n  multiline-private-value',
+			providerReadiness: 'ready',
+			providerDetail: 'Ready.',
+		});
+
+		assert.ok(!report.includes('multiline-private-value'));
+		assert.match(report, /Provider model: local-model api_key:\n  \[REDACTED\]\n/);
+		assert.match(report, /Provider readiness: ready\n/);
+	});
+
+	test('redacts an unterminated quoted credential without consuming later report fields', () => {
+		const report = formatRuntimeDiagnosticsReport({
+			extensionVersion: '1.2.3',
+			diagnostics: {
+				source: 'packaged binary', status: 'ready', platform: 'linux', architecture: 'x64', detail: 'Ready.',
+			},
+			probe: {
+				status: 'compatible', cliVersion: '2.0.0', schemaSupport: 'schema v2', detail: 'Compatible.',
+			},
+			provider: 'local',
+			providerModel: 'local-model token="unterminated-private-value',
+			providerReadiness: 'ready',
+			providerDetail: 'quoted" detail',
+		});
+
+		assert.ok(!report.includes('unterminated-private-value'));
+		assert.match(report, /Provider model: local-model token=\[REDACTED\]\n/);
+		assert.match(report, /Provider readiness: ready\n/);
+		assert.match(report, /Provider details: quoted" detail\n/);
+	});
+
 	test('scrubs credentials from every report field before copying', () => {
 		const report = formatRuntimeDiagnosticsReport({
 			extensionVersion: '1.2.3 token=extension-secret',

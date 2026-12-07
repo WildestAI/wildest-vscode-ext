@@ -80,6 +80,26 @@ suite('redactDiagnostics', () => {
 			assert.match(redacted, /token=\[REDACTED\]\nProvider readiness: ready/);
 	});
 
+	test('redacts scheme and quoted continuations without leaking unindented credential tails', () => {
+		const detail = [
+			'Authorization: Basic \n  scheme-continuation-secret',
+			'token="first-provider-model-secret\nsecond-provider-model-secret"',
+			'Provider readiness: ready',
+		].join('\n');
+
+		const redacted = redactDiagnostics(detail);
+
+		for (const secret of [
+			'scheme-continuation-secret',
+			'first-provider-model-secret',
+			'second-provider-model-secret',
+		]) {
+			assert.ok(!redacted.includes(secret), `diagnostics leaked ${secret}`);
+		}
+		assert.match(redacted, /Authorization: \[REDACTED\]/);
+		assert.match(redacted, /token=\[REDACTED\]\nProvider readiness: ready/);
+	});
+
 	test('keeps report labels and redacts quoted credentials across empty continuation lines', () => {
 		const detail = [
 			'Authorization:\n  Basic\nProvider readiness: ready',

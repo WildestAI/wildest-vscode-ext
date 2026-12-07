@@ -15,9 +15,7 @@ export function redactDiagnostics(value: string): string {
 			/(https?:\/\/)([^\s/@:]+):([^\s/@]+)@/gi,
 			'$1[REDACTED]:[REDACTED]@',
 		)
-		// Split jammed assignments so redacting one value cannot hide the next key.
-		// A prior scrubbed marker can be followed immediately by the next key, which
-		// otherwise makes its opening quote look like the preceding value's close.
+		// Separate adjacent assignments without splitting an assignment's opening quote.
 		.replace(
 			/(\[REDACTED\])"(?=(?:api[_-]?key|token|secret|password)["']?[ \t]*:)/gi,
 			'$1"\n"',
@@ -27,10 +25,9 @@ export function redactDiagnostics(value: string): string {
 			'$1"\n',
 		)
 		.replace(
-			/(["'])(?=(?:(?:["']?(?:api[_-]?key|token|secret|password)["']?[ \t]*:)|(?:(?:[A-Z][A-Z0-9_]*_)?(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD)[ \t]*[=:])))/gi,
+			/(?<=[^\s=:"'])(["'])(?=(?:(?:["']?(?:api[_-]?key|token|secret|password)["']?[ \t]*:)|(?:(?:[A-Z][A-Z0-9_]*_)?(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD)[ \t]*[=:])))/gi,
 			'\n$1$1',
 		)
-
 		.replace(
 			/\b(authorization[ \t]*:[ \t]*(?:\r?\n[ \t]+)?)(?:(?:Bearer|Basic)(?:[ \t]+(?:\r?\n[ \t]+)?|\r?\n[ \t]+))?(?!\[REDACTED\])(?:"(?:[^"\r\n]|\r?\n)*"|"[^"\r\n]*|'(?:[^'\r\n]|\r?\n)*'|'[^'\r\n]*|[^\s,;"'}\]]+)/gi,
 			'$1[REDACTED]',

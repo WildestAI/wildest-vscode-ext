@@ -125,6 +125,23 @@ suite('redactDiagnostics', () => {
 		assert.match(redacted, /PASSWORD=\[REDACTED\]/);
 	});
 
+	test('redacts complete quoted credentials without splitting their values', () => {
+		const detail = [
+			'password="***REDACTED_SECRET_ASSIGNMENT*** horse battery staple"',
+			'token="***REDACTED_SECRET_ASSIGNMENT***second-private-part"',
+			'Details: "token": "[REDACTED]"',
+		].join('\n');
+
+		const redacted = redactDiagnostics(detail);
+
+		for (const secret of ['horse battery staple', 'second-private-part']) {
+			assert.ok(!redacted.includes(secret), `diagnostics leaked ${secret}`);
+		}
+		assert.match(redacted, /password=\[REDACTED\]/);
+		assert.match(redacted, /token=\[REDACTED\]/);
+		assert.match(redacted, /Details: "token": \[REDACTED\]/);
+	});
+
 	test('redacts assignments jammed after an existing marker', () => {
 		const detail = [
 			'Authorization: "[REDACTED]"token": "second-json-secret"',

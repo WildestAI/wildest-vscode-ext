@@ -103,6 +103,7 @@ suite('redactDiagnostics', () => {
 	test('redacts jammed credential assignments without hiding later keys', () => {
 		const detail = [
 			'Authorization: "first-authorization-secret"token": "second-json-secret"',
+			'Authorization: Basic "dXNlcjpwYXNz=="token": "second-padded-authorization-secret"',
 			'"token": "first-json-secret"password": "second-password-secret"',
 			'token="first-environment-secret"PASSWORD="second-environment-secret"',
 			'token="first-padded-secret = "password": "second-padded-secret"',
@@ -113,6 +114,7 @@ suite('redactDiagnostics', () => {
 		for (const secret of [
 			'first-authorization-secret',
 			'second-json-secret',
+			'second-padded-authorization-secret',
 			'first-json-secret',
 			'second-password-secret',
 			'first-environment-secret',

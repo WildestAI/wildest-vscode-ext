@@ -122,6 +122,25 @@ suite('formatRuntimeDiagnosticsReport', () => {
 		assert.match(report, /Provider: openai-compatible token=\[REDACTED\]/);
 	});
 
+	test('redacts padded quoted credentials without consuming the adjacent report key', () => {
+		const report = formatRuntimeDiagnosticsReport({
+			extensionVersion: '1.2.3',
+			diagnostics: {
+				source: 'packaged binary', status: 'ready', platform: 'linux', architecture: 'x64',
+				detail: 'token="first-padded-report-secret = "password": "second-padded-report-secret"',
+			},
+			probe: { status: 'compatible', cliVersion: '2.0.0', schemaSupport: 'schema v2', detail: 'Compatible.' },
+			provider: 'disabled',
+			providerReadiness: 'disabled',
+			providerDetail: 'AI prose is disabled.',
+		});
+
+		assert.ok(!report.includes('first-padded-report-secret'));
+		assert.ok(!report.includes('second-padded-report-secret'));
+		assert.match(report, /Details: token=\[REDACTED\]/);
+		assert.match(report, /password": \[REDACTED\]/);
+	});
+
 	test('uses explicit fallbacks for unavailable runtime fields', () => {
 		const report = formatRuntimeDiagnosticsReport({
 			extensionVersion: 'unknown',

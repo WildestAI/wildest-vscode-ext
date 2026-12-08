@@ -159,6 +159,31 @@ suite('redactDiagnostics', () => {
 		assert.match(redacted, /"password": \[REDACTED\]/);
 	});
 
+
+	test('redacts complete quoted credentials containing lone carriage returns', () => {
+		const detail = [
+			'Authorization: Bearer "first-authorization-secret\rsecond-authorization-secret"',
+			'"token": "first-json-secret\rsecond-json-secret"',
+			'password="first-password-secret\rsecond-password-secret"',
+		].join('\n');
+
+		const redacted = redactDiagnostics(detail);
+
+		for (const secret of [
+			'first-authorization-secret',
+			'second-authorization-secret',
+			'first-json-secret',
+			'second-json-secret',
+			'first-password-secret',
+			'second-password-secret',
+		]) {
+			assert.ok(!redacted.includes(secret), `diagnostics leaked ${secret}`);
+		}
+		assert.match(redacted, /Authorization: \[REDACTED\]/);
+		assert.match(redacted, /"token": \[REDACTED\]/);
+		assert.match(redacted, /password=\[REDACTED\]/);
+	});
+
 	test('redacts assignments jammed after an existing marker', () => {
 		const detail = [
 			'Authorization: "[REDACTED]"token": "second-json-secret"',

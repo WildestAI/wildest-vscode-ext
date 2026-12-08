@@ -15,6 +15,11 @@ export function redactDiagnostics(value: string): string {
 			/(https?:\/\/)([^\s/@:]+):([^\s/@]+)@/gi,
 			'$1[REDACTED]:[REDACTED]@',
 		)
+		// Redact complete multiline JSON credential values before separating jammed assignments.
+		.replace(
+			/(["'](?:api[_-]?key|token|secret|password)["'][ \t]*:[ \t]*)(?!\[REDACTED\])"(?:[^"\r\n]|\r?\n)*\r?\n(?:[^"\r\n]|\r?\n)*"/gi,
+			'$1[REDACTED]',
+		)
 		// Separate adjacent assignments without splitting an assignment's opening quote.
 		.replace(
 			/(\[REDACTED\])"(?=(?:api[_-]?key|token|secret|password)["']?[ \t]*:)/gi,

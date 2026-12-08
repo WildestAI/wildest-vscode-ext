@@ -147,6 +147,18 @@ suite('redactDiagnostics', () => {
 		assert.match(redacted, /Details: "token": \[REDACTED\]/);
 	});
 
+
+	test('redacts multiline JSON values that begin with an assignment-shaped secret', () => {
+		const detail = '"password": "token=first-private-part\nsecond-private-part"';
+
+		const redacted = redactDiagnostics(detail);
+
+		for (const secret of ['first-private-part', 'second-private-part']) {
+			assert.ok(!redacted.includes(secret), `diagnostics leaked ${secret}`);
+		}
+		assert.match(redacted, /"password": \[REDACTED\]/);
+	});
+
 	test('redacts assignments jammed after an existing marker', () => {
 		const detail = [
 			'Authorization: "[REDACTED]"token": "second-json-secret"',

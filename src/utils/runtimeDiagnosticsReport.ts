@@ -15,6 +15,15 @@ export function getRuntimeDiagnosticsRecommendation(
 				? 'Open Runtime Diagnostics and choose Restore Execute Permission. If repair is unavailable, reinstall the extension from a trusted source, then recheck.'
 				: 'Restore execute permission for the development CLI or recreate its virtual environment, then recheck.';
 		}
+		if (diagnostics.status === 'quarantined') {
+			return 'Reinstall the extension from a trusted source, then reopen VS Code. Do not bypass macOS quarantine for an unverified binary.';
+		}
+		if (diagnostics.status === 'integrity-mismatch') {
+			return 'Reinstall the extension from a trusted source. Do not run or restore permission on a packaged CLI whose checksum does not match.';
+		}
+		if (diagnostics.status === 'architecture-mismatch') {
+			return 'Reinstall the extension release that matches this machine architecture, then recheck Runtime Health.';
+		}
 		if (diagnostics.status === 'unsupported') {
 			return 'Use a supported macOS, Windows, or Linux architecture, then reinstall the matching extension release.';
 		}

@@ -178,6 +178,38 @@ suite('formatRuntimeDiagnosticsReport', () => {
 		assert.match(recommendation, /without network access/);
 	});
 
+	test('keeps quarantine remediation safe and explicit', () => {
+		const recommendation = getRuntimeDiagnosticsRecommendation({
+			source: 'packaged binary', status: 'quarantined', platform: 'darwin', architecture: 'arm64', detail: 'Blocked.',
+		}, {
+			status: 'unavailable', cliVersion: 'not available', schemaSupport: 'not checked', detail: 'Not run.',
+		}, 'ready');
+
+		assert.match(recommendation, /reinstall the extension from a trusted source/i);
+		assert.match(recommendation, /Do not bypass macOS quarantine/);
+	});
+
+	test('refuses to remediate a packaged CLI with an integrity mismatch', () => {
+		const recommendation = getRuntimeDiagnosticsRecommendation({
+			source: 'packaged binary', status: 'integrity-mismatch', platform: 'linux', architecture: 'x64', detail: 'Checksum mismatch.',
+		}, {
+			status: 'unavailable', cliVersion: 'not available', schemaSupport: 'not checked', detail: 'Not run.',
+		}, 'ready');
+
+		assert.match(recommendation, /checksum does not match/);
+		assert.match(recommendation, /Do not run or restore permission/);
+	});
+
+	test('directs architecture mismatches to a matching extension artifact', () => {
+		const recommendation = getRuntimeDiagnosticsRecommendation({
+			source: 'packaged binary', status: 'architecture-mismatch', platform: 'linux', architecture: 'arm64', detail: 'Wrong architecture.',
+		}, {
+			status: 'unavailable', cliVersion: 'not available', schemaSupport: 'not checked', detail: 'Not run.',
+		}, 'ready');
+
+		assert.match(recommendation, /matches this machine architecture/);
+	});
+
 	for (const status of ['missing', 'invalid'] as const) {
 		test(`recommends repairing a ${status} development environment instead of reinstalling the extension`, () => {
 			const recommendation = getRuntimeDiagnosticsRecommendation({

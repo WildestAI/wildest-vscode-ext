@@ -29,7 +29,8 @@ suite('formatRuntimeDiagnosticsReport', () => {
 		assert.match(report, /CLI status: permission-denied/);
 		assert.match(report, /CLI path: \/extension\/token=\[REDACTED\]/);
 		assert.match(report, /Provider: openai-compatible/);
-		assert.match(report, /Provider model: local-model token=\[REDACTED\]/);
+		assert.match(report, /Provider model: local-model token=\[REDACTED\](?:\n|$)/);
+		assert.ok(!report.includes('[REDACTED]]'));
 		assert.ok(!report.includes('runtime-path-secret'));
 		assert.ok(!report.includes('provider-model-secret'));
 		assert.ok(!report.includes('runtime-secret'));
@@ -38,6 +39,106 @@ suite('formatRuntimeDiagnosticsReport', () => {
 		assert.match(report, /Authorization: \[REDACTED\]/);
 		assert.match(report, /Recommended next step: Open Runtime Diagnostics and choose Restore Execute Permission/);
 		assert.match(report, /OPENAI_API_KEY=\[REDACTED\]/);
+	});
+
+	test('does not let a trailing credential key consume the next report label', () => {
+		const report = formatRuntimeDiagnosticsReport({
+			extensionVersion: '1.2.3',
+			diagnostics: {
+				source: 'packaged binary', status: 'ready', platform: 'linux', architecture: 'x64', detail: 'Ready.',
+			},
+			probe: {
+				status: 'compatible', cliVersion: '2.0.0', schemaSupport: 'schema v2', detail: 'Compatible.',
+			},
+			provider: 'local',
+			providerModel: 'local-model token=',
+			providerReadiness: 'ready',
+			providerDetail: 'Ready.',
+		});
+
+		assert.match(report, /Provider model: local-model token=\n/);
+		assert.match(report, /Provider readiness: ready\n/);
+	});
+
+	test('redacts a credential value on the next line without consuming report labels', () => {
+		const report = formatRuntimeDiagnosticsReport({
+			extensionVersion: '1.2.3',
+			diagnostics: {
+				source: 'packaged binary', status: 'ready', platform: 'linux', architecture: 'x64', detail: 'Ready.',
+			},
+			probe: {
+				status: 'compatible', cliVersion: '2.0.0', schemaSupport: 'schema v2', detail: 'Compatible.',
+			},
+			provider: 'local',
+			providerModel: 'local-model api_key:\n  multiline-private-value',
+			providerReadiness: 'ready',
+			providerDetail: 'Ready.',
+		});
+
+		assert.ok(!report.includes('multiline-private-value'));
+		assert.match(report, /Provider model: local-model api_key:\n  \[REDACTED\]\n/);
+		assert.match(report, /Provider readiness: ready\n/);
+	});
+
+	test('redacts an unterminated quoted credential without consuming later report fields', () => {
+		const report = formatRuntimeDiagnosticsReport({
+			extensionVersion: '1.2.3',
+			diagnostics: {
+				source: 'packaged binary', status: 'ready', platform: 'linux', architecture: 'x64', detail: 'Ready.',
+			},
+			probe: {
+				status: 'compatible', cliVersion: '2.0.0', schemaSupport: 'schema v2', detail: 'Compatible.',
+			},
+			provider: 'local',
+			providerModel: 'local-model token="unterminated-private-value',
+			providerReadiness: 'ready',
+			providerDetail: 'quoted" detail',
+		});
+
+		assert.ok(!report.includes('unterminated-private-value'));
+		assert.match(report, /Provider model: local-model token=\[REDACTED\]\n/);
+		assert.match(report, /Provider readiness: ready\n/);
+		assert.match(report, /Provider details: quoted" detail\n/);
+	});
+
+	test('scrubs credentials from every report field before copying', () => {
+		const report = formatRuntimeDiagnosticsReport({
+			extensionVersion: '1.2.3 token=extension-secret',
+			diagnostics: {
+				source: 'packaged binary', status: 'ready', platform: 'linux', architecture: 'x64',
+				detail: 'Ready.',
+			},
+			probe: {
+				status: 'compatible', cliVersion: '2.0.0 token=version-secret', schemaSupport: 'schema v2 token=schema-secret', detail: 'Compatible.',
+			},
+			provider: 'openai-compatible token=provider-secret',
+			providerReadiness: 'ready token=readiness-secret',
+			providerDetail: 'Ready.',
+		});
+
+		for (const secret of ['extension-secret', 'version-secret', 'schema-secret', 'provider-secret', 'readiness-secret']) {
+			assert.ok(!report.includes(secret), `report leaked ${secret}`);
+		}
+		assert.match(report, /Provider: openai-compatible token=\[REDACTED\]/);
+	});
+
+	test('redacts padded quoted credentials without consuming the adjacent report key', () => {
+		const report = formatRuntimeDiagnosticsReport({
+			extensionVersion: '1.2.3',
+			diagnostics: {
+				source: 'packaged binary', status: 'ready', platform: 'linux', architecture: 'x64',
+				detail: 'token="first-padded-report-secret = "password": "second-padded-report-secret"',
+			},
+			probe: { status: 'compatible', cliVersion: '2.0.0', schemaSupport: 'schema v2', detail: 'Compatible.' },
+			provider: 'disabled',
+			providerReadiness: 'disabled',
+			providerDetail: 'AI prose is disabled.',
+		});
+
+		assert.ok(!report.includes('first-padded-report-secret'));
+		assert.ok(!report.includes('second-padded-report-secret'));
+		assert.match(report, /Details: token=\[REDACTED\]/);
+		assert.match(report, /password": \[REDACTED\]/);
 	});
 
 	test('uses explicit fallbacks for unavailable runtime fields', () => {

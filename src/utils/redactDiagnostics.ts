@@ -38,15 +38,15 @@ export function redactDiagnostics(value: string): string {
 			'\n$1$1',
 		)
 		.replace(
-			/\b(authorization[ \t]*:[ \t]*(?:\r?\n[ \t]+)?)(?:(?:Bearer|Basic)(?:[ \t]+(?:\r?\n[ \t]+)?|\r?\n[ \t]+))?(?!\[REDACTED\])(?:"(?:[^"\r\n]|\r\n|\r(?!\n)|\n)*"|"[^"\r\n]*|'(?:[^'\r\n]|\r?\n)*'|'[^'\r\n]*|[^\s,;"'}\]]+)/gi,
+			/\b(authorization[ \t]*:[ \t]*(?:\r?\n[ \t]+)?)(?:(?:Bearer|Basic)(?:[ \t]+(?:\r?\n[ \t]+)?|\r?\n[ \t]+))?(?!\[REDACTED\])(?:"(?:[^"\r\n]|\r\n|\r(?!\n)|\n)*"|"[^"\r\n]*|'(?:[^'\r\n]|\r\n|\r(?!\n)|\n)*'|'[^'\r\n]*|[^\s,;"'}\]]+)/gi,
 			'$1[REDACTED]',
 		)
 		.replace(
-			/(["'](?:api[_-]?key|token|secret|password)["'][ \t]*:[ \t]*(?:\r?\n[ \t]+)?)(?!\[REDACTED\])(?:"(?:[^"\r\n]|\r\n|\r(?!\n)|\n)*"|"[^"\r\n]*|'(?:[^'\r\n]|\r?\n)*'|'[^'\r\n]*|[^\s,"'}\]&]+)/gi,
+			/(["'](?:api[_-]?key|token|secret|password)["'][ \t]*:[ \t]*(?:\r?\n[ \t]+)?)(?!\[REDACTED\])(?:"(?:[^"\r\n]|\r\n|\r(?!\n)|\n)*"|"[^"\r\n]*|'(?:[^'\r\n]|\r\n|\r(?!\n)|\n)*'|'[^'\r\n]*|[^\s,"'}\]&]+)/gi,
 			'$1[REDACTED]',
 		)
 		.replace(
-			/\b((?:(?:[A-Z][A-Z0-9_]*_)?(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD)|api[_-]?key|token|secret|password)[ \t]*[=:][ \t]*(?:\r?\n[ \t]+)?)(?!\[REDACTED\])(?:"(?:[^"\r\n]|\r\n|\r(?!\n)|\n)*"|"[^"\r\n]*|'(?:[^'\r\n]|\r?\n)*'|'[^'\r\n]*|[^\s,"'}\]&]+)/gi,
+			/\b((?:(?:[A-Z][A-Z0-9_]*_)?(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD)|api[_-]?key|token|secret|password)[ \t]*[=:][ \t]*(?:\r?\n[ \t]+)?)(?!\[REDACTED\])(?:"(?:[^"\r\n]|\r\n|\r(?!\n)|\n)*"|"[^"\r\n]*|'(?:[^'\r\n]|\r\n|\r(?!\n)|\n)*'|'[^'\r\n]*|[^\s,"'}\]&]+)/gi,
 			'$1[REDACTED]',
 		)
 		.replace(

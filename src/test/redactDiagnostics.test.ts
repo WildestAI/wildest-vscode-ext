@@ -165,6 +165,9 @@ suite('redactDiagnostics', () => {
 			'Authorization: Bearer "first-authorization-secret\rsecond-authorization-secret"',
 			'"token": "first-json-secret\rsecond-json-secret"',
 			'password="first-password-secret\rsecond-password-secret"',
+			"Authorization: Bearer 'first-single-authorization-secret\rsecond-single-authorization-secret'",
+			"'token': 'first-single-json-secret\rsecond-single-json-secret'",
+			"password='first-single-password-secret\rsecond-single-password-secret'",
 		].join('\n');
 
 		const redacted = redactDiagnostics(detail);
@@ -176,6 +179,12 @@ suite('redactDiagnostics', () => {
 			'second-json-secret',
 			'first-password-secret',
 			'second-password-secret',
+			'first-single-authorization-secret',
+			'second-single-authorization-secret',
+			'first-single-json-secret',
+			'second-single-json-secret',
+			'first-single-password-secret',
+			'second-single-password-secret',
 		]) {
 			assert.ok(!redacted.includes(secret), `diagnostics leaked ${secret}`);
 		}

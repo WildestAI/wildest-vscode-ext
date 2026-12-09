@@ -96,7 +96,7 @@ export class CliService {
 				architecture: runtime.architecture,
 				executable,
 				detail: status === 'ready'
-					? 'The configured development CLI is available.'
+					? 'The configured development CLI is selected because development mode is enabled.'
 					: status === 'permission-denied'
 						? 'The configured wild executable exists but cannot be executed. Restore execute permission for the file or recreate the virtual environment.'
 						: status === 'missing'
@@ -131,7 +131,7 @@ export class CliService {
 			architecture: runtime.architecture,
 			executable,
 			detail: status === 'ready'
-				? 'The packaged CLI is available.'
+				? 'The packaged CLI is selected because development mode is disabled.'
 				: status === 'architecture-mismatch'
 					? `The packaged CLI ${binaryName} does not match this ${runtime.platform}/${runtime.architecture} machine. Reinstall the extension to restore the matching release artifact.`
 				: status === 'permission-denied'

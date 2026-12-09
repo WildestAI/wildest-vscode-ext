@@ -79,6 +79,7 @@ suite('CliService runtime diagnostics', () => {
 		const command = CliService.setupCommand(['--version'], context, runtime);
 		assert.strictEqual(diagnostics.status, 'ready');
 		assert.strictEqual(diagnostics.executable, executable);
+		assert.strictEqual(diagnostics.detail, 'The packaged CLI is selected because development mode is disabled.');
 		assert.strictEqual(command.executable, executable);
 	});
 
@@ -506,6 +507,7 @@ suite('CliService runtime diagnostics', () => {
 		assert.strictEqual(diagnostics.source, 'development environment');
 		assert.strictEqual(diagnostics.status, 'ready');
 		assert.strictEqual(diagnostics.executable, executable);
+		assert.strictEqual(diagnostics.detail, 'The configured development CLI is selected because development mode is enabled.');
 	});
 
 	for (const target of [

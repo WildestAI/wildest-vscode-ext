@@ -130,6 +130,15 @@ suite('redactDiagnostics', () => {
 		assert.match(redacted, /PASSWORD=\[REDACTED\]/);
 	});
 
+	test('does not split a quoted credential value before its first newline', () => {
+		const detail = 'password="\ntoken=first-private-part';
+
+		const redacted = redactDiagnostics(detail);
+
+		assert.ok(!redacted.includes('first-private-part'));
+		assert.match(redacted, /password=\[REDACTED\]/);
+	});
+
 	test('redacts complete quoted credentials without splitting their values', () => {
 		const detail = [
 			'password="***REDACTED_SECRET_ASSIGNMENT*** horse battery staple"',

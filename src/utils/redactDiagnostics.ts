@@ -34,7 +34,7 @@ export function redactDiagnostics(value: string): string {
 			'$1$3\n$3$3',
 		)
 		.replace(
-			/(?<=[^\s"'])(["'])(?=(?:(?:["']?(?:api[_-]?key|token|secret|password)["']?[ \t]*:)|(?:(?:[A-Z][A-Z0-9_]*_)?(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD)[ \t]*[=:])))/gi,
+			/(?<=[^\s"'=:])(["'])(?=(?:(?:["']?(?:api[_-]?key|token|secret|password)["']?[ \t]*:)|(?:(?:[A-Z][A-Z0-9_]*_)?(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD)[ \t]*[=:])))/gi,
 			'\n$1$1',
 		)
 		.replace(

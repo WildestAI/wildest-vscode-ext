@@ -160,6 +160,18 @@ suite('redactDiagnostics', () => {
 	});
 
 
+	test('preserves an adjacent JSON credential key after a multiline value', () => {
+		const detail = '"token": "first-json-secret\nsecond-json-secret"password": "second-password-secret"';
+
+		const redacted = redactDiagnostics(detail);
+
+		for (const secret of ['first-json-secret', 'second-json-secret', 'second-password-secret']) {
+			assert.ok(!redacted.includes(secret), `diagnostics leaked ${secret}`);
+		}
+		assert.match(redacted, /"token": \[REDACTED\]/);
+		assert.match(redacted, /password": \[REDACTED\]/);
+	});
+
 	test('redacts complete quoted credentials containing lone carriage returns', () => {
 		const detail = [
 			'Authorization: Bearer "first-authorization-secret\rsecond-authorization-secret"',

@@ -15,16 +15,38 @@ export function redactDiagnostics(value: string): string {
 			/(https?:\/\/)([^\s/@:]+):([^\s/@]+)@/gi,
 			'$1[REDACTED]:[REDACTED]@',
 		)
+		// Redact complete multiline JSON credential values before separating jammed assignments.
 		.replace(
-			/\b(authorization\s*:\s*)(?:(?:Bearer|Basic)\s+)?(?:"[^"]*"|'[^']*'|[^\s,;"'}\]]+)/gi,
+			/(["'](?:api[_-]?key|token|secret|password)["'][ \t]*:[ \t]*)(?!\[REDACTED\])"[^"\r\n]*\r?\n(?:[^"\r\n]|\r\n|\r(?!\n)|\n)*("(?=(?:api[_-]?key|token|secret|password)["']?[ \t]*:)|")/gi,
+			'$1[REDACTED]$2',
+		)
+		// Separate adjacent assignments without splitting an assignment's opening quote.
+		.replace(
+			/(\[REDACTED\])"(?=(?:api[_-]?key|token|secret|password)["']?[ \t]*:)/gi,
+			'$1"\n"',
+		)
+		.replace(
+			/(\[REDACTED\])(?=(?:(?:[A-Z][A-Z0-9_]*_)?(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD))[ \t]*[=:])/gi,
+			'$1"\n',
+		)
+		.replace(
+			/((["'])[^"'\r\n]*[=: \t])(["'])(?=(?:(?:["']?(?:api[_-]?key|token|secret|password)["']?[ \t]*:)|(?:(?:[A-Z][A-Z0-9_]*_)?(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD)[ \t]*[=:])))/gi,
+			'$1$3\n$3$3',
+		)
+		.replace(
+			/(?<=[^\s"'=:])(["'])(?=(?:(?:["']?(?:api[_-]?key|token|secret|password)["']?[ \t]*:)|(?:(?:[A-Z][A-Z0-9_]*_)?(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD)[ \t]*[=:])))/gi,
+			'\n$1$1',
+		)
+		.replace(
+			/\b(authorization[ \t]*:[ \t]*(?:\r?\n[ \t]+)?)(?:(?:Bearer|Basic)(?:[ \t]+(?:\r?\n[ \t]+)?|\r?\n[ \t]+))?(?!\[REDACTED\])(?:"(?:[^"\r\n]|\r\n|\r(?!\n)|\n)*"|"[^"\r\n]*|'(?:[^'\r\n]|\r\n|\r(?!\n)|\n)*'|'[^'\r\n]*|[^\s,;"'}\]]+)/gi,
 			'$1[REDACTED]',
 		)
 		.replace(
-			/(["'](?:api[_-]?key|token|secret|password)["']\s*:\s*)(?:"[^"]*"|'[^']*'|[^\s,"'}\]&]+)/gi,
+			/(["'](?:api[_-]?key|token|secret|password)["'][ \t]*:[ \t]*(?:\r?\n[ \t]+)?)(?!\[REDACTED\])(?:"(?:[^"\r\n]|\r\n|\r(?!\n)|\n)*"|"[^"\r\n]*|'(?:[^'\r\n]|\r\n|\r(?!\n)|\n)*'|'[^'\r\n]*|[^\s,"'}\]&]+)/gi,
 			'$1[REDACTED]',
 		)
 		.replace(
-			/\b((?:(?:[A-Z][A-Z0-9_]*_)?(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD)|api[_-]?key|token|secret|password)\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s,"'}\]&]+)/gi,
+			/\b((?:(?:[A-Z][A-Z0-9_]*_)?(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD)|api[_-]?key|token|secret|password)[ \t]*[=:][ \t]*(?:\r?\n[ \t]+)?)(?!\[REDACTED\])(?:"(?:[^"\r\n]|\r\n|\r(?!\n)|\n)*"|"[^"\r\n]*|'(?:[^'\r\n]|\r\n|\r(?!\n)|\n)*'|'[^'\r\n]*|[^\s,"'}\]&]+)/gi,
 			'$1[REDACTED]',
 		)
 		.replace(

@@ -71,6 +71,7 @@ export class CliService {
 			runtime.env.NODE_ENV === 'development';
 
 		if (isDevMode) {
+			const selectionReason = 'Development mode is enabled, so the configured development CLI is selected.';
 			const { venvPath, executable } = this.resolveDevRuntime(context, runtime);
 			const venvStatus = this.inspectPath(venvPath, runtime);
 			if (venvStatus !== 'ready') {
@@ -81,10 +82,10 @@ export class CliService {
 					architecture: runtime.architecture,
 					executable,
 					detail: venvStatus === 'permission-denied'
-						? `The configured virtual environment cannot be accessed at ${venvPath}. Restore directory permissions or set WILDEST_VENV_PATH to an accessible environment.`
+						? `${selectionReason} The configured virtual environment cannot be accessed at ${venvPath}. Restore directory permissions or set WILDEST_VENV_PATH to an accessible environment.`
 						: venvStatus === 'missing'
-							? `The configured virtual environment is missing at ${venvPath}. Set WILDEST_VENV_PATH to a valid environment.`
-							: `The configured virtual environment could not be validated at ${venvPath}. Set WILDEST_VENV_PATH to a valid environment.`,
+							? `${selectionReason} The configured virtual environment is missing at ${venvPath}. Set WILDEST_VENV_PATH to a valid environment.`
+							: `${selectionReason} The configured virtual environment could not be validated at ${venvPath}. Set WILDEST_VENV_PATH to a valid environment.`,
 				};
 			}
 
@@ -96,15 +97,16 @@ export class CliService {
 				architecture: runtime.architecture,
 				executable,
 				detail: status === 'ready'
-					? 'The configured development CLI is available.'
+					? 'The configured development CLI is selected because development mode is enabled.'
 					: status === 'permission-denied'
-						? 'The configured wild executable exists but cannot be executed. Restore execute permission for the file or recreate the virtual environment.'
+						? `${selectionReason} The configured wild executable exists but cannot be executed. Restore execute permission for the file or recreate the virtual environment.`
 						: status === 'missing'
-							? `The configured wild executable is missing at ${executable}. Recreate the virtual environment.`
-							: 'The configured wild executable is not a launchable file or could not be validated. Recreate the virtual environment.',
+							? `${selectionReason} The configured wild executable is missing at ${executable}. Recreate the virtual environment.`
+							: `${selectionReason} The configured wild executable is not a launchable file or could not be validated. Recreate the virtual environment.`,
 			};
 		}
 
+		const selectionReason = 'Development mode is disabled, so the packaged CLI is selected.';
 		const { binaryName, executable } = this.resolveProdRuntime(context, runtime);
 		if (!binaryName) {
 			return {
@@ -112,7 +114,7 @@ export class CliService {
 				status: 'unsupported',
 				platform: runtime.platform,
 				architecture: runtime.architecture,
-				detail: `No packaged WildestAI CLI is available for ${runtime.platform}/${runtime.architecture}.`,
+				detail: `${selectionReason} No packaged WildestAI CLI is available for ${runtime.platform}/${runtime.architecture}.`,
 			};
 		}
 
@@ -131,18 +133,18 @@ export class CliService {
 			architecture: runtime.architecture,
 			executable,
 			detail: status === 'ready'
-				? 'The packaged CLI is available.'
+				? 'The packaged CLI is selected because development mode is disabled.'
 				: status === 'architecture-mismatch'
-					? `The packaged CLI ${binaryName} does not match this ${runtime.platform}/${runtime.architecture} machine. Reinstall the extension to restore the matching release artifact.`
+					? `${selectionReason} The packaged CLI ${binaryName} does not match this ${runtime.platform}/${runtime.architecture} machine. Reinstall the extension to restore the matching release artifact.`
 				: status === 'permission-denied'
-					? `The packaged CLI ${binaryName} exists but cannot be executed. Reinstall the extension; on macOS/Linux, verify that the file has execute permission.`
+					? `${selectionReason} The packaged CLI ${binaryName} exists but cannot be executed. Reinstall the extension; on macOS/Linux, verify that the file has execute permission.`
 					: status === 'integrity-mismatch'
-						? `The packaged CLI ${binaryName} does not match this extension's verified checksum. Reinstall the extension from a trusted source; do not run the altered binary.`
+						? `${selectionReason} The packaged CLI ${binaryName} does not match this extension's verified checksum. Reinstall the extension from a trusted source; do not run the altered binary.`
 						: status === 'quarantined'
-						? `The packaged CLI ${binaryName} is blocked by macOS quarantine. Reinstall the extension from a trusted source, then reopen VS Code; do not bypass Gatekeeper with an unverified binary.`
+						? `${selectionReason} The packaged CLI ${binaryName} is blocked by macOS quarantine. Reinstall the extension from a trusted source, then reopen VS Code; do not bypass Gatekeeper with an unverified binary.`
 						: status === 'missing'
-						? `The packaged CLI is missing. Install a release that includes ${binaryName} in the extension bin directory.`
-						: `The packaged CLI ${binaryName} is not a launchable file or could not be validated. Reinstall the extension.`,
+						? `${selectionReason} The packaged CLI is missing. Install a release that includes ${binaryName} in the extension bin directory.`
+						: `${selectionReason} The packaged CLI ${binaryName} is not a launchable file or could not be validated. Reinstall the extension.`,
 		};
 	}
 

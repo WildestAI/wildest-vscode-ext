@@ -219,6 +219,7 @@ suite('CliService runtime diagnostics', () => {
 		});
 
 		assert.strictEqual(diagnostics.status, 'missing');
+		assert.match(diagnostics.detail, /Development mode is enabled, so the configured development CLI is selected/);
 		assert.match(diagnostics.detail, /virtual environment is missing/);
 		assert.match(diagnostics.detail, new RegExp(venvPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
 	});

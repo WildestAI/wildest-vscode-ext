@@ -24,6 +24,15 @@ suite('DiffGraph v2 webview renderer', () => {
 		assert.ok(!html.includes('<script'));
 	});
 
+	test('keeps each topology group visible by default and independently collapsible', () => {
+		const html = renderDiffGraphV2(fixture);
+
+		assert.match(html, /<details open><summary><span id="files" class="section-heading" role="heading" aria-level="2">Files <span class="meta">\(1\)<\/span><\/span><\/summary>/);
+		assert.match(html, /<details open><summary><span id="symbols" class="section-heading" role="heading" aria-level="2">Symbols <span class="meta">\(1\)<\/span><\/span><\/summary>/);
+		assert.match(html, /<details open><summary><span id="relationships" class="section-heading" role="heading" aria-level="2">Relationships <span class="meta">\(1\)<\/span><\/span><\/summary>/);
+		assert.match(html, /<details open><summary><span id="warnings" class="section-heading" role="heading" aria-level="2">Warnings <span class="meta">\(0\)<\/span><\/span><\/summary>/);
+	});
+
 	test('renders an accessible explicit empty state without hiding warnings', () => {
 		const artifact = structuredClone(fixture);
 		artifact.files = [];

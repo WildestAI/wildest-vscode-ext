@@ -24,6 +24,21 @@ suite('DiffGraph v2 webview renderer', () => {
 		assert.ok(!html.includes('<script'));
 	});
 
+	test('renders an accessible explicit empty state without hiding warnings', () => {
+		const artifact = structuredClone(fixture);
+		artifact.files = [];
+		artifact.symbols = [];
+		artifact.relationships = [];
+		artifact.metadata.warnings = [{ code: 'parser-warning', detail: 'No parsable files were changed.' }];
+
+		const html = renderDiffGraphV2(artifact);
+
+		assert.match(html, /<section class=\"empty-state\" role=\"status\" aria-live=\"polite\">/);
+		assert.match(html, /<h2>No changes to display<\/h2>/);
+		assert.match(html, /This range has no changed files, symbols, or relationships\./);
+		assert.match(html, /parser-warning/);
+	});
+
 	test('renders a symbol source location when no evidence is supplied', () => {
 		const artifact = structuredClone(fixture);
 		artifact.symbols[0].location = { file: 'src/<greeting>.py', line_start: 3, line_end: 5 };

@@ -412,9 +412,15 @@ export function activate(context: vscode.ExtensionContext) {
 		return runtimeReport;
 	}));
 	context.subscriptions.push(vscode.commands.registerCommand('wildestai.copyRuntimeDiagnostics', async () => {
-		const runtimeReport = await buildRuntimeDiagnosticsReport(context);
-		await vscode.env.clipboard.writeText(runtimeReport.report);
-		void vscode.window.showInformationMessage('Sanitized WildestAI runtime diagnostics copied to the clipboard.');
+		try {
+			const runtimeReport = await buildRuntimeDiagnosticsReport(context);
+			await vscode.env.clipboard.writeText(runtimeReport.report);
+			void vscode.window.showInformationMessage('Sanitized WildestAI runtime diagnostics copied to the clipboard.');
+		} catch (error) {
+			const failure = presentRuntimeHealthFailure(error);
+			await vscode.env.clipboard.writeText(failure.diagnostics);
+			void vscode.window.showWarningMessage('Sanitized runtime diagnostics could only include the health-check failure. Recheck Runtime Health after remediation.');
+		}
 	}));
 
 	// Register legacy commands for backwards compatibility

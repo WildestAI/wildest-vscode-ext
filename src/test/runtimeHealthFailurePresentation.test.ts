@@ -8,6 +8,7 @@ suite('presentRuntimeHealthFailure', () => {
 		);
 
 		assert.strictEqual(presentation.text, '$(warning) WildestAI CLI: check failed');
+		assert.match(presentation.diagnostics, /^WildestAI runtime diagnostics\n/);
 		assert.match(presentation.tooltip, /Open Runtime Diagnostics and recheck/);
 		assert.doesNotMatch(presentation.diagnostics, /basic-value|bearer-value|alice/);
 		assert.match(presentation.diagnostics, /authorization: \[REDACTED\]; authorization: \[REDACTED\]/i);

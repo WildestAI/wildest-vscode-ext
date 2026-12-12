@@ -44,6 +44,10 @@ export function renderDiffGraphV2(artifact: DiffGraphV2): string {
 	const symbols = [...artifact.symbols].sort((left, right) => left.id.localeCompare(right.id));
 	const relationships = [...artifact.relationships].sort((left, right) => left.id.localeCompare(right.id));
 	const objectIds = new Set([...files, ...symbols].map(item => item.id));
+	const isEmptyArtifact = files.length === 0 && symbols.length === 0 && relationships.length === 0;
+	const emptyState = isEmptyArtifact
+		? '<section class="empty-state" role="status" aria-live="polite"><h2>No changes to display</h2><p>This range has no changed files, symbols, or relationships.</p></section>'
+		: '';
 	const objectCard = (kind: string, item: { id: string; name?: string; path?: string; change_kind: string; evidence?: DiffGraphV2['files'][number]['evidence']; location?: SourceLocation | null }) =>
 		`<article id="${escapeHtml(item.id)}"><h3>${escapeHtml(item.name ?? item.path ?? item.id)}</h3><p><code>${escapeHtml(kind)}</code> · ${escapeHtml(item.change_kind)}</p>${evidenceSummary(item.evidence?.[0], item.location)}</article>`;
 	const endpoint = (id: string) => objectIds.has(id)
@@ -61,9 +65,10 @@ export function renderDiffGraphV2(artifact: DiffGraphV2): string {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>DiffGraph</title><style>
 :root { color-scheme: light dark; font-family: var(--vscode-font-family, system-ui, sans-serif); color: var(--vscode-foreground); background: var(--vscode-editor-background); }
-body { max-width: 960px; margin: 0 auto; padding: 1rem; line-height: 1.45; } article { border: 1px solid var(--vscode-panel-border, #8886); border-radius: .4rem; margin: .75rem 0; padding: .75rem; } h1,h2,h3 { margin: .25rem 0 .5rem; } code,pre { font-family: var(--vscode-editor-font-family, ui-monospace, monospace); } pre { overflow-x: auto; white-space: pre-wrap; background: var(--vscode-textCodeBlock-background, #8882); padding: .5rem; border-radius: .25rem; } a { color: var(--vscode-textLink-foreground, #3794ff); } .meta { color: var(--vscode-descriptionForeground, #888); }
+body { max-width: 960px; margin: 0 auto; padding: 1rem; line-height: 1.45; } article { border: 1px solid var(--vscode-panel-border, #8886); border-radius: .4rem; margin: .75rem 0; padding: .75rem; } h1,h2,h3 { margin: .25rem 0 .5rem; } code,pre { font-family: var(--vscode-editor-font-family, ui-monospace, monospace); } pre { overflow-x: auto; white-space: pre-wrap; background: var(--vscode-textCodeBlock-background, #8882); padding: .5rem; border-radius: .25rem; } a { color: var(--vscode-textLink-foreground, #3794ff); } .meta { color: var(--vscode-descriptionForeground, #888); } .empty-state { border: 1px solid var(--vscode-panel-border, #8886); border-radius: .4rem; padding: .75rem; }
 </style></head><body>
 <h1>DiffGraph</h1><p class="meta">Schema v${escapeHtml(artifact.schema_version)} · generated ${escapeHtml(artifact.generated_at)} · wild ${escapeHtml(artifact.wild_version)}</p>
+${emptyState}
 <section aria-labelledby="files"><h2 id="files">Files</h2>${files.length ? files.map(item => objectCard('file', item)).join('') : '<p>No files in this artifact.</p>'}</section>
 <section aria-labelledby="symbols"><h2 id="symbols">Symbols</h2>${symbols.length ? symbols.map(item => objectCard(item.kind, item)).join('') : '<p>No symbols in this artifact.</p>'}</section>
 <section aria-labelledby="relationships"><h2 id="relationships">Relationships</h2>${relationshipCards}</section>

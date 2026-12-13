@@ -13,6 +13,34 @@ import * as path from 'path';
 import { GitService } from '../services/GitService';
 
 suite('GitService Test Suite', () => {
+	test('selects the active editor repository without crossing path-prefix boundaries', () => {
+		const repositories = [
+			{ repository: {} as any, repoRoot: '/workspace/api' },
+			{ repository: {} as any, repoRoot: '/workspace/api-client' },
+		];
+
+		assert.strictEqual(
+			GitService.findRepositoryForPath(repositories, '/workspace/api-client/src/index.ts')?.repoRoot,
+			'/workspace/api-client',
+		);
+		assert.strictEqual(
+			GitService.findRepositoryForPath(repositories, '/workspace/apiary/src/index.ts'),
+			undefined,
+		);
+	});
+
+	test('selects the most-specific nested repository for the active editor', () => {
+		const repositories = [
+			{ repository: {} as any, repoRoot: '/workspace' },
+			{ repository: {} as any, repoRoot: '/workspace/packages/extension' },
+		];
+
+		assert.strictEqual(
+			GitService.findRepositoryForPath(repositories, '/workspace/packages/extension/src/extension.ts')?.repoRoot,
+			'/workspace/packages/extension',
+		);
+	});
+
 	test('reads history through native Git without the bundled wild CLI', async () => {
 		const repoRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'wildest-git-service-'));
 		try {

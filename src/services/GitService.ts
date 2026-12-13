@@ -17,6 +17,14 @@ export class GitCommandCancelledError extends Error {
 	}
 }
 
+/** A failed local Git command, retaining its process exit status for callers. */
+export class GitCommandError extends Error {
+	public constructor(public readonly exitCode: number | null, message: string) {
+		super(message);
+		this.name = 'GitCommandError';
+	}
+}
+
 export class GitService {
 	private static gitAPI: any;
 	private static initializationPromise: Promise<void> | undefined;
@@ -142,7 +150,7 @@ export class GitService {
 				if (code === 0) {
 					settle();
 				} else {
-					settle(new Error(stderr.trim() || `git exited with status ${code}`));
+					settle(new GitCommandError(code, stderr.trim() || `git exited with status ${code}`));
 				}
 			});
 			cancellationSubscription = cancellationToken?.onCancellationRequested(() => {

@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { GitService } from './GitService';
+import { GitCommandError, GitService } from './GitService';
 import { buildProgressTimeline, ProgressTimeline } from '../utils/progressTimeline';
 
 export type LocalGitRunner = (repoRoot: string, args: string[]) => Promise<string>;
@@ -50,7 +50,7 @@ function isUnbornHeadError(error: unknown): boolean {
 }
 
 function isDetachedHeadError(error: unknown): boolean {
-	return error instanceof Error && /git exited with status 1/.test(error.message);
+	return error instanceof GitCommandError && error.exitCode === 1;
 }
 
 /**

@@ -4,6 +4,7 @@ import {
 	countWorkingTreeChanges,
 	LocalGitRunner,
 } from '../services/ProjectProgressService';
+import { GitCommandError } from '../services/GitService';
 
 suite('ProjectProgressService', () => {
 	test('counts porcelain records without double-counting rename source paths', () => {
@@ -107,7 +108,7 @@ suite('ProjectProgressService', () => {
 			[{ repoRoot: '/workspace/detached', name: 'detached' }],
 			async (_repoRoot, args) => {
 				if (args[0] === 'log') { return ['head', '2026-11-19T15:30:00Z', 'Detached'].join('\0'); }
-				if (args[0] === 'symbolic-ref') { throw new Error('git exited with status 1'); }
+				if (args[0] === 'symbolic-ref') { throw new GitCommandError(1, 'warning: deprecated setting'); }
 				return '';
 			},
 		);
@@ -122,6 +123,18 @@ suite('ProjectProgressService', () => {
 			},
 		);
 		assert.deepStrictEqual(remoteHead.repositories, [{ id: encodeURIComponent('/workspace/remote-head'), name: 'remote-head', branch: undefined }]);
+
+		await assert.rejects(
+			collectProgressTimeline(
+				[{ repoRoot: '/workspace/failing', name: 'failing' }],
+				async (_repoRoot, args) => {
+					if (args[0] === 'log') { return ['head', '2026-11-19T15:30:00Z', 'Failure'].join('\0'); }
+					if (args[0] === 'symbolic-ref') { throw new GitCommandError(128, 'fatal: broken HEAD'); }
+					return '';
+				},
+			),
+			/fatal: broken HEAD/,
+		);
 	});
 
 	test('uses the fallback for blank commit subjects and trims ordinary subjects', async () => {

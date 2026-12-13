@@ -10,7 +10,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import { GitService } from '../services/GitService';
+import { GitCommandError, GitService } from '../services/GitService';
 
 suite('GitService Test Suite', () => {
 	test('selects the active editor repository without crossing path-prefix boundaries', () => {
@@ -53,6 +53,26 @@ suite('GitService Test Suite', () => {
 
 			const output = await GitService.runGit(repoRoot, ['log', '-n', '1', '--format=%s']);
 			assert.strictEqual(output.trim(), 'Native history');
+		} finally {
+			await fs.rm(repoRoot, { recursive: true, force: true });
+		}
+	});
+
+	test('retains the Git exit status when a command fails', async () => {
+		const repoRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'wildest-git-service-'));
+		try {
+			execFileSync('git', ['init', '--quiet', repoRoot]);
+			execFileSync('git', ['config', 'user.name', 'Wildest test'], { cwd: repoRoot });
+			execFileSync('git', ['config', 'user.email', 'test@example.invalid'], { cwd: repoRoot });
+			await fs.writeFile(path.join(repoRoot, 'initial.txt'), 'initial\n');
+			execFileSync('git', ['add', 'initial.txt'], { cwd: repoRoot });
+			execFileSync('git', ['commit', '--quiet', '-m', 'Initial commit'], { cwd: repoRoot });
+			execFileSync('git', ['checkout', '--detach', '--quiet'], { cwd: repoRoot });
+
+			await assert.rejects(
+				GitService.runGit(repoRoot, ['symbolic-ref', '--quiet', 'HEAD']),
+				(error: unknown) => error instanceof GitCommandError && error.exitCode === 1,
+			);
 		} finally {
 			await fs.rm(repoRoot, { recursive: true, force: true });
 		}

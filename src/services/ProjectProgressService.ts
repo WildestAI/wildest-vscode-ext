@@ -63,10 +63,7 @@ export async function collectProgressTimeline(
 	now: () => Date = () => new Date(),
 ): Promise<ProgressTimeline> {
 	const events: Parameters<typeof buildProgressTimeline>[0]['events'][number][] = [];
-	const localRepositories = repositories.map(repository => ({
-		id: repositoryId(repository.repoRoot),
-		name: repository.name,
-	}));
+	const localRepositories: ProgressTimeline['repositories'][number][] = [];
 
 	for (const repository of repositories) {
 		const id = repositoryId(repository.repoRoot);
@@ -79,6 +76,8 @@ export async function collectProgressTimeline(
 			}
 		}
 		const statusOutput = await runGit(repository.repoRoot, ['status', '--porcelain=v1', '-z']);
+		const branch = (await runGit(repository.repoRoot, ['branch', '--show-current'])).trim();
+		localRepositories.push({ id, name: repository.name, branch: branch || undefined });
 		const head = headOutput ? readHeadRecord(headOutput) : undefined;
 		if (head) {
 			events.push({

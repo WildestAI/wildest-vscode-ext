@@ -131,6 +131,10 @@ suite('Progress timeline model', () => {
 				id: 'check:invalid', repositoryId: 'extension', kind: 'check', occurredAt: '2026-11-06T00:00:00.000Z', summary: 'Invalid check status', links: {}, checkStatus: 'unknown-status' as ProgressTimelineInput['events'][number]['checkStatus'],
 			}],
 		}), /invalid check status/);
+		assert.throws(() => buildProgressTimeline({
+			repositories: [{ id: 'extension', name: 'extension', branch: '   ' }],
+			events: [],
+		}), /invalid branch/);
 	});
 
 	test('accepts calendar edge cases that Date.parse handles without normalizing the date', () => {

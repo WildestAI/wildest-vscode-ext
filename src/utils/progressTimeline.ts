@@ -30,6 +30,8 @@ export interface ProgressRepository {
 	/** Stable workspace-local repository identifier; callers must not upload it. */
 	id: string;
 	name: string;
+	/** Observed checked-out branch, when Git reports a symbolic HEAD. */
+	branch?: string;
 }
 
 export interface ProgressLink {
@@ -136,6 +138,9 @@ function validateRepositories(repositories: readonly ProgressRepository[]): void
 		repositoryIds.add(repository.id);
 		if (typeof repository.name !== 'string' || repository.name.trim().length === 0) {
 			throw new Error(`Timeline repository has an invalid name: ${repository.id}`);
+		}
+		if (repository.branch !== undefined && (typeof repository.branch !== 'string' || repository.branch.trim().length === 0)) {
+			throw new Error(`Timeline repository has an invalid branch: ${repository.id}`);
 		}
 	}
 }

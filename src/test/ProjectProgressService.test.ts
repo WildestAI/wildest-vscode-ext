@@ -28,6 +28,9 @@ suite('ProjectProgressService', () => {
 					? ['app-head', '2026-11-19T15:30:00Z', 'Implement local progress'].join('\0')
 					: ['docs-head', '2026-11-19T15:00:00Z', 'Document workflow'].join('\0');
 			}
+			if (args[0] === 'branch') {
+				return repoRoot === '/workspace/app' ? 'feature/progress\n' : 'main\n';
+			}
 			return repoRoot === '/workspace/app'
 				? ' M src/extension.ts\0?? notes.md\0'
 				: '';
@@ -45,11 +48,17 @@ suite('ProjectProgressService', () => {
 		assert.deepStrictEqual(calls, [
 			{ repoRoot: '/workspace/app', args: ['log', '-1', '--format=%H%x00%aI%x00%s'] },
 			{ repoRoot: '/workspace/app', args: ['status', '--porcelain=v1', '-z'] },
+			{ repoRoot: '/workspace/app', args: ['branch', '--show-current'] },
 			{ repoRoot: '/workspace/docs', args: ['log', '-1', '--format=%H%x00%aI%x00%s'] },
 			{ repoRoot: '/workspace/docs', args: ['status', '--porcelain=v1', '-z'] },
+			{ repoRoot: '/workspace/docs', args: ['branch', '--show-current'] },
 		]);
 		assert.strictEqual(timeline.privacy, 'local-only');
 		assert.strictEqual(timeline.activeRepositoryId, encodeURIComponent('/workspace/app'));
+		assert.deepStrictEqual(timeline.repositories, [
+			{ id: encodeURIComponent('/workspace/app'), name: 'app', branch: 'feature/progress' },
+			{ id: encodeURIComponent('/workspace/docs'), name: 'docs', branch: 'main' },
+		]);
 		assert.deepStrictEqual(timeline.events.map(event => [event.kind, event.summary]), [
 			['working-tree', '2 uncommitted changes'],
 			['commit', 'Implement local progress'],
@@ -70,13 +79,16 @@ suite('ProjectProgressService', () => {
 				if (args[0] === 'log') {
 					throw new Error("fatal: your current branch 'main' does not have any commits yet");
 				}
+				if (args[0] === 'branch') {
+					return 'main\n';
+				}
 				return '?? README.md\0';
 			},
 			() => new Date('2026-11-19T15:31:00Z'),
 		);
 
-		assert.deepStrictEqual(calls, ['log', 'status']);
-		assert.deepStrictEqual(timeline.repositories, [{ id: encodeURIComponent('/workspace/new'), name: 'new' }]);
+		assert.deepStrictEqual(calls, ['log', 'status', 'branch']);
+		assert.deepStrictEqual(timeline.repositories, [{ id: encodeURIComponent('/workspace/new'), name: 'new', branch: 'main' }]);
 		assert.deepStrictEqual(timeline.events.map(event => event.kind), ['working-tree']);
 	});
 

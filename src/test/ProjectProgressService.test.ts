@@ -28,8 +28,8 @@ suite('ProjectProgressService', () => {
 					? ['app-head', '2026-11-19T15:30:00Z', 'Implement local progress'].join('\0')
 					: ['docs-head', '2026-11-19T15:00:00Z', 'Document workflow'].join('\0');
 			}
-			if (args[0] === 'branch') {
-				return repoRoot === '/workspace/app' ? 'feature/progress\u00a0\n' : 'main\n';
+			if (args[0] === 'symbolic-ref') {
+				return repoRoot === '/workspace/app' ? 'refs/heads/feature/progress\u00a0\n' : 'refs/heads/main\n';
 			}
 			return repoRoot === '/workspace/app'
 				? ' M src/extension.ts\0?? notes.md\0'
@@ -48,10 +48,10 @@ suite('ProjectProgressService', () => {
 		assert.deepStrictEqual(calls, [
 			{ repoRoot: '/workspace/app', args: ['log', '-1', '--format=%H%x00%aI%x00%s'] },
 			{ repoRoot: '/workspace/app', args: ['status', '--porcelain=v1', '-z'] },
-			{ repoRoot: '/workspace/app', args: ['branch', '--show-current'] },
+			{ repoRoot: '/workspace/app', args: ['symbolic-ref', '--quiet', 'HEAD'] },
 			{ repoRoot: '/workspace/docs', args: ['log', '-1', '--format=%H%x00%aI%x00%s'] },
 			{ repoRoot: '/workspace/docs', args: ['status', '--porcelain=v1', '-z'] },
-			{ repoRoot: '/workspace/docs', args: ['branch', '--show-current'] },
+			{ repoRoot: '/workspace/docs', args: ['symbolic-ref', '--quiet', 'HEAD'] },
 		]);
 		assert.strictEqual(timeline.privacy, 'local-only');
 		assert.strictEqual(timeline.activeRepositoryId, encodeURIComponent('/workspace/app'));
@@ -79,15 +79,15 @@ suite('ProjectProgressService', () => {
 				if (args[0] === 'log') {
 					throw new Error("fatal: your current branch 'main' does not have any commits yet");
 				}
-				if (args[0] === 'branch') {
-					return 'main\n';
+				if (args[0] === 'symbolic-ref') {
+					return 'refs/heads/main\n';
 				}
 				return '?? README.md\0';
 			},
 			() => new Date('2026-11-19T15:31:00Z'),
 		);
 
-		assert.deepStrictEqual(calls, ['log', 'status', 'branch']);
+		assert.deepStrictEqual(calls, ['log', 'status', 'symbolic-ref']);
 		assert.deepStrictEqual(timeline.repositories, [{ id: encodeURIComponent('/workspace/new'), name: 'new', branch: 'main' }]);
 		assert.deepStrictEqual(timeline.events.map(event => event.kind), ['working-tree']);
 	});
@@ -100,6 +100,28 @@ suite('ProjectProgressService', () => {
 			),
 			/fatal: not a git repository/,
 		);
+	});
+
+	test('keeps detached and non-local symbolic HEADs branchless', async () => {
+		const detached = await collectProgressTimeline(
+			[{ repoRoot: '/workspace/detached', name: 'detached' }],
+			async (_repoRoot, args) => {
+				if (args[0] === 'log') { return ['head', '2026-11-19T15:30:00Z', 'Detached'].join('\0'); }
+				if (args[0] === 'symbolic-ref') { throw new Error('git exited with status 1'); }
+				return '';
+			},
+		);
+		assert.deepStrictEqual(detached.repositories, [{ id: encodeURIComponent('/workspace/detached'), name: 'detached', branch: undefined }]);
+
+		const remoteHead = await collectProgressTimeline(
+			[{ repoRoot: '/workspace/remote-head', name: 'remote-head' }],
+			async (_repoRoot, args) => {
+				if (args[0] === 'log') { return ['head', '2026-11-19T15:30:00Z', 'Remote'].join('\0'); }
+				if (args[0] === 'symbolic-ref') { return 'refs/remotes/origin/main\n'; }
+				return '';
+			},
+		);
+		assert.deepStrictEqual(remoteHead.repositories, [{ id: encodeURIComponent('/workspace/remote-head'), name: 'remote-head', branch: undefined }]);
 	});
 
 	test('uses the fallback for blank commit subjects and trims ordinary subjects', async () => {

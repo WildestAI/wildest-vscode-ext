@@ -135,6 +135,10 @@ suite('Progress timeline model', () => {
 			repositories: [{ id: 'extension', name: 'extension', branch: '   ' }],
 			events: [],
 		}), /invalid branch/);
+		assert.doesNotThrow(() => buildProgressTimeline({
+			repositories: [{ id: 'extension', name: 'extension', branch: '\u00a0' }],
+			events: [],
+		}));
 	});
 
 	test('accepts calendar edge cases that Date.parse handles without normalizing the date', () => {

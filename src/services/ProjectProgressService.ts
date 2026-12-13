@@ -49,6 +49,31 @@ function isUnbornHeadError(error: unknown): boolean {
 	return error instanceof Error && /does not have any commits yet/i.test(error.message);
 }
 
+function isDetachedHeadError(error: unknown): boolean {
+	return error instanceof Error && /git exited with status 1/.test(error.message);
+}
+
+/**
+ * Read a local branch without relying on `git branch --show-current` (Git 2.22+).
+ * A detached HEAD has no symbolic ref; refs outside `refs/heads/` are not local
+ * branches and deliberately remain absent from the local progress timeline.
+ */
+async function readCurrentBranch(repoRoot: string, runGit: LocalGitRunner): Promise<string | undefined> {
+	let headRef: string;
+	try {
+		headRef = await runGit(repoRoot, ['symbolic-ref', '--quiet', 'HEAD']);
+	} catch (error) {
+		if (isDetachedHeadError(error)) {
+			return undefined;
+		}
+		throw error;
+	}
+	const normalizedHeadRef = headRef.replace(/(?:\r?\n)$/, '');
+	return normalizedHeadRef.startsWith('refs/heads/')
+		? normalizedHeadRef.slice('refs/heads/'.length)
+		: undefined;
+}
+
 /**
  * Build observed, local-only project-progress evidence from native Git.
  *
@@ -76,8 +101,8 @@ export async function collectProgressTimeline(
 			}
 		}
 		const statusOutput = await runGit(repository.repoRoot, ['status', '--porcelain=v1', '-z']);
-		const branch = (await runGit(repository.repoRoot, ['branch', '--show-current'])).replace(/(?:\r?\n)$/, '');
-		localRepositories.push({ id, name: repository.name, branch: branch || undefined });
+		const branch = await readCurrentBranch(repository.repoRoot, runGit);
+		localRepositories.push({ id, name: repository.name, branch });
 		const head = headOutput ? readHeadRecord(headOutput) : undefined;
 		if (head) {
 			events.push({

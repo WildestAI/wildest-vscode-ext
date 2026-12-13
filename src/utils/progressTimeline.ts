@@ -139,7 +139,11 @@ function validateRepositories(repositories: readonly ProgressRepository[]): void
 		if (typeof repository.name !== 'string' || repository.name.trim().length === 0) {
 			throw new Error(`Timeline repository has an invalid name: ${repository.id}`);
 		}
-		if (repository.branch !== undefined && (typeof repository.branch !== 'string' || repository.branch.trim().length === 0)) {
+		if (repository.branch !== undefined && (
+			typeof repository.branch !== 'string'
+			|| repository.branch.length === 0
+			|| /^[\u0000-\u0020]+$/.test(repository.branch)
+		)) {
 			throw new Error(`Timeline repository has an invalid branch: ${repository.id}`);
 		}
 	}

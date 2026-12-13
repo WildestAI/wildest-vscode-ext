@@ -181,7 +181,16 @@ export class GitService {
 			return repositories[0].repoRoot;
 		}
 
-		// Show quick pick for multiple repositories
+		const activeEditor = vscode.window.activeTextEditor;
+		const activeRepository = activeEditor?.document.uri.scheme === 'file'
+			? this.findRepositoryForPath(repositories, activeEditor.document.uri.fsPath)
+			: undefined;
+		if (activeRepository) {
+			return activeRepository.repoRoot;
+		}
+
+		// No active editor belongs to a workspace repository, so ask rather than
+		// silently selecting the first repository in a multi-root workspace.
 		interface RepoQuickPickItem extends vscode.QuickPickItem {
 			repoPath: string;
 		}
@@ -196,6 +205,24 @@ export class GitService {
 		});
 
 		return selected?.repoPath;
+	}
+
+	/**
+	 * Find the most-specific repository containing a local file. A path prefix
+	 * comparison would incorrectly treat `/workspace/api-client` as belonging to
+	 * `/workspace/api`; path.relative keeps repository boundaries intact.
+	 */
+	public static findRepositoryForPath(repositories: GitInfo[], filePath: string): GitInfo | undefined {
+		const matches = repositories.filter(({ repoRoot }) => {
+			const relativePath = path.relative(repoRoot, filePath);
+			return relativePath === '' || (
+				relativePath !== '..' &&
+				!relativePath.startsWith(`..${path.sep}`) &&
+				!path.isAbsolute(relativePath)
+			);
+		});
+
+		return matches.sort((left, right) => right.repoRoot.length - left.repoRoot.length)[0];
 	}
 
 	/**

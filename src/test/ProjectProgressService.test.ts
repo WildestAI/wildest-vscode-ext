@@ -29,7 +29,7 @@ suite('ProjectProgressService', () => {
 					: ['docs-head', '2026-11-19T15:00:00Z', 'Document workflow'].join('\0');
 			}
 			if (args[0] === 'branch') {
-				return repoRoot === '/workspace/app' ? 'feature/progress\n' : 'main\n';
+				return repoRoot === '/workspace/app' ? 'feature/progress\u00a0\n' : 'main\n';
 			}
 			return repoRoot === '/workspace/app'
 				? ' M src/extension.ts\0?? notes.md\0'
@@ -56,7 +56,7 @@ suite('ProjectProgressService', () => {
 		assert.strictEqual(timeline.privacy, 'local-only');
 		assert.strictEqual(timeline.activeRepositoryId, encodeURIComponent('/workspace/app'));
 		assert.deepStrictEqual(timeline.repositories, [
-			{ id: encodeURIComponent('/workspace/app'), name: 'app', branch: 'feature/progress' },
+			{ id: encodeURIComponent('/workspace/app'), name: 'app', branch: 'feature/progress\u00a0' },
 			{ id: encodeURIComponent('/workspace/docs'), name: 'docs', branch: 'main' },
 		]);
 		assert.deepStrictEqual(timeline.events.map(event => [event.kind, event.summary]), [

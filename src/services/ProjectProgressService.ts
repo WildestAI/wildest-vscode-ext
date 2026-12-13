@@ -76,7 +76,7 @@ export async function collectProgressTimeline(
 			}
 		}
 		const statusOutput = await runGit(repository.repoRoot, ['status', '--porcelain=v1', '-z']);
-		const branch = (await runGit(repository.repoRoot, ['branch', '--show-current'])).trim();
+		const branch = (await runGit(repository.repoRoot, ['branch', '--show-current'])).replace(/(?:\r?\n)$/, '');
 		localRepositories.push({ id, name: repository.name, branch: branch || undefined });
 		const head = headOutput ? readHeadRecord(headOutput) : undefined;
 		if (head) {

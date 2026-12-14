@@ -323,6 +323,35 @@ suite('AiProviderProfileService', () => {
 		}
 	});
 
+	test('maps Anthropic low-credit 400 responses to credit guidance without exposing the response body', async () => {
+		const profile = AiProviderProfileService.normalize({
+			provider: 'anthropic', capabilities: ['prose'], authSource: 'secret-storage',
+		});
+		const result = await AiProviderProfileService.preflight(profile, { get: async () => 'stored-secret-value' } as any, async (_url, _headers, options) => {
+			assert.strictEqual(options.readErrorBody, true);
+			return {
+				statusCode: 400,
+				body: JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } }),
+			};
+		});
+		assert.strictEqual(result.status, 'credits-unavailable');
+		assert.match(result.detail, /Add credits/i);
+		assert.ok(!result.detail.includes('stored-secret-value'));
+		assert.ok(!result.detail.includes('credit balance is too low'));
+	});
+
+	test('keeps unrelated Anthropic 400 responses as connection failures', async () => {
+		const profile = AiProviderProfileService.normalize({
+			provider: 'anthropic', capabilities: ['prose'], authSource: 'secret-storage',
+		});
+		const result = await AiProviderProfileService.preflight(profile, { get: async () => 'stored-secret-value' } as any, async () => ({
+			statusCode: 400,
+			body: JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Malformed request.' } }),
+		}));
+		assert.strictEqual(result.status, 'connection-failed');
+		assert.ok(!result.detail.includes('stored-secret-value'));
+	});
+
 	test('preflight reports missing credentials and network failures without leaking key material', async () => {
 		const profile = AiProviderProfileService.normalize({
 			provider: 'anthropic', capabilities: ['prose'], authSource: 'secret-storage',

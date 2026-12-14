@@ -28,9 +28,15 @@ export interface AiProviderPreflight {
 interface ProviderRequestOptions {
 	method: 'GET' | 'POST';
 	body?: string;
+	readErrorBody?: boolean;
 }
 
-type ProviderRequest = (url: URL, headers: Record<string, string>, options: ProviderRequestOptions) => Promise<number>;
+interface ProviderResponse {
+	statusCode: number;
+	body?: string;
+}
+
+type ProviderRequest = (url: URL, headers: Record<string, string>, options: ProviderRequestOptions) => Promise<number | ProviderResponse>;
 
 const profileSetting = 'ai.providerProfile';
 const secretPrefix = 'wildestai.ai.provider-key.';
@@ -203,7 +209,8 @@ export class AiProviderProfileService {
 				? { 'content-type': 'application/json', 'x-api-key': key!, 'anthropic-version': '2023-06-01' }
 				: { authorization: `Bearer ${key!}` };
 		try {
-			const statusCode = await request(url, headers, requestOptions);
+			const response = await request(url, headers, requestOptions);
+			const { statusCode, body } = typeof response === 'number' ? { statusCode: response } : response;
 			if (statusCode >= 200 && statusCode < 300) {
 				return { status: 'ready', detail: `${profile.provider} accepted the configured model for optional prose enrichment.` };
 			}
@@ -212,6 +219,9 @@ export class AiProviderProfileService {
 			}
 			if (statusCode === 402) {
 				return { status: 'credits-unavailable', detail: `${profile.provider} reported unavailable or expired account credits. Add credits or select another configured provider; Deterministic Git and DiffGraph workflows remain available.` };
+			}
+			if (profile.provider === 'anthropic' && statusCode === 400 && this.isAnthropicCreditError(body)) {
+				return { status: 'credits-unavailable', detail: 'anthropic reported unavailable account credits. Add credits or select another configured provider; Deterministic Git and DiffGraph workflows remain available.' };
 			}
 			if (statusCode === 404) {
 				return { status: 'unsupported-model', detail: `${profile.provider} could not find the configured model. Choose a model available to this account or endpoint.` };
@@ -262,12 +272,28 @@ export class AiProviderProfileService {
 		// request is the minimal authenticated capability check for the chosen model.
 		return {
 			method: 'POST',
+			readErrorBody: true,
 			body: JSON.stringify({
 				model: profile.model,
 				max_tokens: 1,
 				messages: [{ role: 'user', content: 'Reply with OK.' }],
 			}),
 		};
+	}
+
+	private static isAnthropicCreditError(body: string | undefined): boolean {
+		if (!body) {
+			return false;
+		}
+		try {
+			const error = JSON.parse(body) as { type?: unknown; error?: { type?: unknown; message?: unknown } };
+			return error.type === 'error'
+				&& error.error?.type === 'invalid_request_error'
+				&& typeof error.error.message === 'string'
+				&& /credit balance is too low/i.test(error.error.message);
+		} catch {
+			return false;
+		}
 	}
 
 	private static isLoopbackHost(hostname: string): boolean {
@@ -277,12 +303,19 @@ export class AiProviderProfileService {
 		return isIP(hostname) === 4 && hostname.split('.', 1)[0] === '127';
 	}
 
-	private static requestModel(url: URL, headers: Record<string, string>, options: ProviderRequestOptions): Promise<number> {
+	private static requestModel(url: URL, headers: Record<string, string>, options: ProviderRequestOptions): Promise<number | ProviderResponse> {
 		const client = url.protocol === 'https:' ? https : http;
 		return new Promise((resolve, reject) => {
 			const request = client.request(url, { headers, method: options.method, timeout: 8000 }, response => {
-				response.resume();
-				resolve(response.statusCode ?? 0);
+				if (!options.readErrorBody || response.statusCode !== 400) {
+					response.resume();
+					resolve(response.statusCode ?? 0);
+					return;
+				}
+				let body = '';
+				response.setEncoding('utf8');
+				response.on('data', chunk => { body += chunk; });
+				response.once('end', () => resolve({ statusCode: response.statusCode ?? 0, body }));
 			});
 			request.once('timeout', () => request.destroy(new Error('Provider request timed out')));
 			request.once('error', reject);

@@ -25,7 +25,12 @@ export interface AiProviderPreflight {
 	detail: string;
 }
 
-type ProviderRequest = (url: URL, headers: Record<string, string>) => Promise<number>;
+interface ProviderRequestOptions {
+	method: 'GET' | 'POST';
+	body?: string;
+}
+
+type ProviderRequest = (url: URL, headers: Record<string, string>, options: ProviderRequestOptions) => Promise<number>;
 
 const profileSetting = 'ai.providerProfile';
 const secretPrefix = 'wildestai.ai.provider-key.';
@@ -172,6 +177,7 @@ export class AiProviderProfileService {
 			return { status: 'needs-configuration', detail: `No model is configured for ${profile.provider}. Configure the provider with a model name, then test it again.` };
 		}
 		const url = this.modelEndpoint(profile);
+		const requestOptions = this.modelRequestOptions(profile);
 		if (url.protocol === 'http:' && !this.isLoopbackHost(url.hostname)) {
 			return { status: 'connection-failed', detail: `The ${profile.provider} endpoint uses plain HTTP. Use an https:// endpoint, or a loopback address for local models, so the API key is not sent unencrypted.` };
 		}
@@ -194,10 +200,10 @@ export class AiProviderProfileService {
 		const headers: Record<string, string> = profile.authSource === 'none'
 			? {}
 			: profile.provider === 'anthropic'
-				? { 'x-api-key': key!, 'anthropic-version': '2023-06-01' }
+				? { 'content-type': 'application/json', 'x-api-key': key!, 'anthropic-version': '2023-06-01' }
 				: { authorization: `Bearer ${key!}` };
 		try {
-			const statusCode = await request(url, headers);
+			const statusCode = await request(url, headers, requestOptions);
 			if (statusCode >= 200 && statusCode < 300) {
 				return { status: 'ready', detail: `${profile.provider} accepted the configured model for optional prose enrichment.` };
 			}
@@ -242,10 +248,26 @@ export class AiProviderProfileService {
 		const baseUrl = new URL(profile.baseUrl!);
 		const basePath = baseUrl.pathname.replace(/\/+$/, '');
 		baseUrl.pathname = profile.provider === 'anthropic'
-			? `${basePath}/v1/models/${encodeURIComponent(profile.model!)}`
+			? `${basePath}/v1/messages`
 			: `${basePath}/models/${encodeURIComponent(profile.model!)}`;
 		baseUrl.search = '';
 		return baseUrl;
+	}
+
+	private static modelRequestOptions(profile: AiProviderProfile): ProviderRequestOptions {
+		if (profile.provider !== 'anthropic') {
+			return { method: 'GET' };
+		}
+		// Anthropic does not expose a model lookup endpoint. A one-token Messages
+		// request is the minimal authenticated capability check for the chosen model.
+		return {
+			method: 'POST',
+			body: JSON.stringify({
+				model: profile.model,
+				max_tokens: 1,
+				messages: [{ role: 'user', content: 'Reply with OK.' }],
+			}),
+		};
 	}
 
 	private static isLoopbackHost(hostname: string): boolean {
@@ -255,15 +277,19 @@ export class AiProviderProfileService {
 		return isIP(hostname) === 4 && hostname.split('.', 1)[0] === '127';
 	}
 
-	private static requestModel(url: URL, headers: Record<string, string>): Promise<number> {
+	private static requestModel(url: URL, headers: Record<string, string>, options: ProviderRequestOptions): Promise<number> {
 		const client = url.protocol === 'https:' ? https : http;
 		return new Promise((resolve, reject) => {
-			const request = client.get(url, { headers, timeout: 8000 }, response => {
+			const request = client.request(url, { headers, method: options.method, timeout: 8000 }, response => {
 				response.resume();
 				resolve(response.statusCode ?? 0);
 			});
 			request.once('timeout', () => request.destroy(new Error('Provider request timed out')));
 			request.once('error', reject);
+			if (options.body) {
+				request.write(options.body);
+			}
+			request.end();
 		});
 	}
 

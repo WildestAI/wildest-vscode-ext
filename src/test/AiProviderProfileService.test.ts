@@ -286,22 +286,39 @@ suite('AiProviderProfileService', () => {
 		assert.strictEqual(authorization, 'Bearer first-run-key');
 	});
 
-	test('direct-provider preflight authenticates with the SecretStorage key without exposing it in the result', async () => {
+	test('direct-provider preflight uses each provider’s authenticated model check without exposing keys in the result', async () => {
 		for (const provider of ['openai', 'anthropic'] as const) {
 			const profile = AiProviderProfileService.normalize({
 				provider, capabilities: ['prose'], authSource: 'secret-storage',
 			});
+			let observedUrl: URL | undefined;
 			let observedHeaders: Record<string, string> | undefined;
-			const result = await AiProviderProfileService.preflight(profile, { get: async () => 'stored-secret-value' } as any, async (_url, headers) => {
+			let observedOptions: { method: string; body?: string } | undefined;
+			const result = await AiProviderProfileService.preflight(profile, { get: async () => 'stored-secret-value' } as any, async (url, headers, options) => {
+				observedUrl = url;
 				observedHeaders = headers;
+				observedOptions = options;
 				return 200;
 			});
 			assert.strictEqual(result.status, 'ready');
 			assert.ok(!result.detail.includes('stored-secret-value'));
 			if (provider === 'openai') {
+				assert.strictEqual(observedUrl?.toString(), 'https://api.openai.com/v1/models/gpt-4.1-mini');
 				assert.deepStrictEqual(observedHeaders, { authorization: 'Bearer stored-secret-value' });
+				assert.deepStrictEqual(observedOptions, { method: 'GET' });
 			} else {
-				assert.deepStrictEqual(observedHeaders, { 'x-api-key': 'stored-secret-value', 'anthropic-version': '2023-06-01' });
+				assert.strictEqual(observedUrl?.toString(), 'https://api.anthropic.com/v1/messages');
+				assert.deepStrictEqual(observedHeaders, {
+					'content-type': 'application/json',
+					'x-api-key': 'stored-secret-value',
+					'anthropic-version': '2023-06-01',
+				});
+				assert.deepStrictEqual(JSON.parse(observedOptions?.body ?? ''), {
+					model: 'claude-3-5-haiku-latest',
+					max_tokens: 1,
+					messages: [{ role: 'user', content: 'Reply with OK.' }],
+				});
+				assert.strictEqual(observedOptions?.method, 'POST');
 			}
 		}
 	});

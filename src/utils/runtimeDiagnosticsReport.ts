@@ -49,6 +49,17 @@ export function getRuntimeDiagnosticsRecommendation(
 		: 'Runtime health checks passed.';
 }
 
+/**
+ * Makes runtime precedence explicit in the user-visible, support-safe report.
+ * Production intentionally never discovers a PATH binary or downloads one: it
+ * uses only the verified release artifact bundled with the extension.
+ */
+export function getRuntimeSelectionPolicy(source: CliRuntimeDiagnostics['source']): string {
+	return source === 'development environment'
+		? 'Explicit development mode selects WILDEST_VENV_PATH; packaged runtime discovery is disabled.'
+		: 'Production selects only this release\'s verified packaged CLI; PATH discovery and runtime downloads are disabled.';
+}
+
 export interface RuntimeDiagnosticsReportInput {
 	extensionVersion: string;
 	diagnostics: CliRuntimeDiagnostics;
@@ -68,6 +79,7 @@ export function formatRuntimeDiagnosticsReport(input: RuntimeDiagnosticsReportIn
 	const report = [
 		'WildestAI runtime diagnostics',
 		`Extension version: ${input.extensionVersion}`,
+		`Runtime selection policy: ${getRuntimeSelectionPolicy(diagnostics.source)}`,
 		`CLI source: ${diagnostics.source}`,
 		`CLI status: ${diagnostics.status}`,
 		`Platform: ${diagnostics.platform}/${diagnostics.architecture}`,

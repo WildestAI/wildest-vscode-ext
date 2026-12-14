@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { formatRuntimeDiagnosticsReport, getRuntimeDiagnosticsRecommendation } from '../utils/runtimeDiagnosticsReport';
+import { formatRuntimeDiagnosticsReport, getRuntimeDiagnosticsRecommendation, getRuntimeSelectionPolicy } from '../utils/runtimeDiagnosticsReport';
 
 suite('formatRuntimeDiagnosticsReport', () => {
 	test('includes actionable runtime state while redacting credentials', () => {
@@ -26,6 +26,7 @@ suite('formatRuntimeDiagnosticsReport', () => {
 		});
 
 		assert.match(report, /Extension version: 1\.2\.3/);
+		assert.match(report, /Runtime selection policy: Production selects only this release's verified packaged CLI; PATH discovery and runtime downloads are disabled\./);
 		assert.match(report, /CLI status: permission-denied/);
 		assert.match(report, /CLI path: \/extension\/token=\[REDACTED\]/);
 		assert.match(report, /Provider: openai-compatible/);
@@ -39,6 +40,17 @@ suite('formatRuntimeDiagnosticsReport', () => {
 		assert.match(report, /Authorization: \[REDACTED\]/);
 		assert.match(report, /Recommended next step: Open Runtime Diagnostics and choose Restore Execute Permission/);
 		assert.match(report, /OPENAI_API_KEY=\[REDACTED\]/);
+	});
+
+	test('makes explicit development runtime selection distinct from production packaging', () => {
+		assert.strictEqual(
+			getRuntimeSelectionPolicy('development environment'),
+			'Explicit development mode selects WILDEST_VENV_PATH; packaged runtime discovery is disabled.',
+		);
+		assert.match(
+			getRuntimeSelectionPolicy('packaged binary'),
+			/verified packaged CLI; PATH discovery and runtime downloads are disabled/,
+		);
 	});
 
 	test('does not let a trailing credential key consume the next report label', () => {

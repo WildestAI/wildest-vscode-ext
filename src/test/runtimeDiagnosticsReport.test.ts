@@ -45,7 +45,7 @@ suite('formatRuntimeDiagnosticsReport', () => {
 	test('makes explicit development runtime selection distinct from production packaging', () => {
 		assert.strictEqual(
 			getRuntimeSelectionPolicy('development environment'),
-			'Explicit development mode selects WILDEST_VENV_PATH; packaged runtime discovery is disabled.',
+			'Explicit development mode uses WILDEST_VENV_PATH when set; otherwise it selects the default development environment (../wild/.venv). Packaged runtime discovery is disabled.',
 		);
 		assert.match(
 			getRuntimeSelectionPolicy('packaged binary'),

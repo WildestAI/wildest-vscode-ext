@@ -56,7 +56,7 @@ export function getRuntimeDiagnosticsRecommendation(
  */
 export function getRuntimeSelectionPolicy(source: CliRuntimeDiagnostics['source']): string {
 	return source === 'development environment'
-		? 'Explicit development mode selects WILDEST_VENV_PATH; packaged runtime discovery is disabled.'
+		? 'Explicit development mode uses WILDEST_VENV_PATH when set; otherwise it selects the default development environment (../wild/.venv). Packaged runtime discovery is disabled.'
 		: 'Production selects only this release\'s verified packaged CLI; PATH discovery and runtime downloads are disabled.';
 }
 

@@ -1,5 +1,9 @@
 import { ProgressEvent, ProgressTimeline } from './progressTimeline';
 
+function repositoryLabel(repository: ProgressTimeline['repositories'][number]): string {
+	return repository.branch ? `${repository.name} (${repository.branch})` : repository.name;
+}
+
 function eventLinkSummary(event: ProgressEvent): string | undefined {
 	const parts: string[] = [];
 	if (event.links.commit) {
@@ -26,12 +30,12 @@ function eventLinkSummary(event: ProgressEvent): string | undefined {
  * deliberately contains no provider, telemetry, or source-content output.
  */
 export function formatProjectProgressReport(timeline: ProgressTimeline): string {
-	const repositories = new Map(timeline.repositories.map(repository => [repository.id, repository.name]));
+	const repositories = new Map(timeline.repositories.map(repository => [repository.id, repositoryLabel(repository)]));
 	const lines = [
 		'WildestAI Project Progress (local-only)',
 		`Timeline version: ${timeline.version}`,
 		`Active repository: ${timeline.activeRepositoryId ? repositories.get(timeline.activeRepositoryId) ?? timeline.activeRepositoryId : 'none'}`,
-		`Repositories: ${timeline.repositories.map(repository => repository.name).join(', ') || 'none'}`,
+		`Repositories: ${timeline.repositories.map(repositoryLabel).join(', ') || 'none'}`,
 		'',
 		'Needs attention:',
 	];

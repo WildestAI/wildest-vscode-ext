@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { GitService } from './GitService';
+import { GitCommandError, GitService } from './GitService';
 import { buildProgressTimeline, ProgressTimeline } from '../utils/progressTimeline';
 
 export type LocalGitRunner = (repoRoot: string, args: string[]) => Promise<string>;
@@ -49,6 +49,31 @@ function isUnbornHeadError(error: unknown): boolean {
 	return error instanceof Error && /does not have any commits yet/i.test(error.message);
 }
 
+function isDetachedHeadError(error: unknown): boolean {
+	return error instanceof GitCommandError && error.exitCode === 1;
+}
+
+/**
+ * Read a local branch without relying on `git branch --show-current` (Git 2.22+).
+ * A detached HEAD has no symbolic ref; refs outside `refs/heads/` are not local
+ * branches and deliberately remain absent from the local progress timeline.
+ */
+async function readCurrentBranch(repoRoot: string, runGit: LocalGitRunner): Promise<string | undefined> {
+	let headRef: string;
+	try {
+		headRef = await runGit(repoRoot, ['symbolic-ref', '--quiet', 'HEAD']);
+	} catch (error) {
+		if (isDetachedHeadError(error)) {
+			return undefined;
+		}
+		throw error;
+	}
+	const normalizedHeadRef = headRef.replace(/(?:\r?\n)$/, '');
+	return normalizedHeadRef.startsWith('refs/heads/')
+		? normalizedHeadRef.slice('refs/heads/'.length)
+		: undefined;
+}
+
 /**
  * Build observed, local-only project-progress evidence from native Git.
  *
@@ -63,10 +88,7 @@ export async function collectProgressTimeline(
 	now: () => Date = () => new Date(),
 ): Promise<ProgressTimeline> {
 	const events: Parameters<typeof buildProgressTimeline>[0]['events'][number][] = [];
-	const localRepositories = repositories.map(repository => ({
-		id: repositoryId(repository.repoRoot),
-		name: repository.name,
-	}));
+	const localRepositories: ProgressTimeline['repositories'][number][] = [];
 
 	for (const repository of repositories) {
 		const id = repositoryId(repository.repoRoot);
@@ -79,6 +101,8 @@ export async function collectProgressTimeline(
 			}
 		}
 		const statusOutput = await runGit(repository.repoRoot, ['status', '--porcelain=v1', '-z']);
+		const branch = await readCurrentBranch(repository.repoRoot, runGit);
+		localRepositories.push({ id, name: repository.name, branch });
 		const head = headOutput ? readHeadRecord(headOutput) : undefined;
 		if (head) {
 			events.push({

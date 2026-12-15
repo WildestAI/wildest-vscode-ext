@@ -25,7 +25,18 @@ export interface AiProviderPreflight {
 	detail: string;
 }
 
-type ProviderRequest = (url: URL, headers: Record<string, string>) => Promise<number>;
+interface ProviderRequestOptions {
+	method: 'GET' | 'POST';
+	body?: string;
+	readErrorBody?: boolean;
+}
+
+interface ProviderResponse {
+	statusCode: number;
+	body?: string;
+}
+
+type ProviderRequest = (url: URL, headers: Record<string, string>, options: ProviderRequestOptions) => Promise<number | ProviderResponse>;
 
 const profileSetting = 'ai.providerProfile';
 const secretPrefix = 'wildestai.ai.provider-key.';
@@ -50,6 +61,7 @@ function isStringArray(value: unknown): value is string[] {
  * VS Code SecretStorage and are never returned by this service or written to logs.
  */
 export class AiProviderProfileService {
+	private static errorBodyDeadlineMs = 8_000;
 	public static normalize(value: unknown): AiProviderProfile {
 		if (value === undefined || value === null) {
 			return { provider: 'disabled', ...defaults.disabled };
@@ -158,7 +170,13 @@ export class AiProviderProfileService {
 		return { status: 'ready', detail: `${profile.provider} is configured for optional prose enrichment. Keys are stored in VS Code SecretStorage.` };
 	}
 
-	/** Performs a user-invoked, metadata-only provider check without logging the key. */
+	/**
+	 * Performs a user-invoked provider check without logging the key. OpenAI and
+	 * OpenAI-compatible providers use metadata-only model lookups. Anthropic has
+	 * no equivalent lookup, so it receives a fixed one-token "Reply with OK."
+	 * Messages request that can consume credit. Configure runs this same check
+	 * automatically after saving an enabled provider.
+	 */
 	public static async preflight(
 		profile: AiProviderProfile,
 		secrets: vscode.SecretStorage,
@@ -172,6 +190,7 @@ export class AiProviderProfileService {
 			return { status: 'needs-configuration', detail: `No model is configured for ${profile.provider}. Configure the provider with a model name, then test it again.` };
 		}
 		const url = this.modelEndpoint(profile);
+		const requestOptions = this.modelRequestOptions(profile);
 		if (url.protocol === 'http:' && !this.isLoopbackHost(url.hostname)) {
 			return { status: 'connection-failed', detail: `The ${profile.provider} endpoint uses plain HTTP. Use an https:// endpoint, or a loopback address for local models, so the API key is not sent unencrypted.` };
 		}
@@ -194,10 +213,11 @@ export class AiProviderProfileService {
 		const headers: Record<string, string> = profile.authSource === 'none'
 			? {}
 			: profile.provider === 'anthropic'
-				? { 'x-api-key': key!, 'anthropic-version': '2023-06-01' }
+				? { 'content-type': 'application/json', 'x-api-key': key!, 'anthropic-version': '2023-06-01' }
 				: { authorization: `Bearer ${key!}` };
 		try {
-			const statusCode = await request(url, headers);
+			const response = await request(url, headers, requestOptions);
+			const { statusCode, body } = typeof response === 'number' ? { statusCode: response } : response;
 			if (statusCode >= 200 && statusCode < 300) {
 				return { status: 'ready', detail: `${profile.provider} accepted the configured model for optional prose enrichment.` };
 			}
@@ -206,6 +226,9 @@ export class AiProviderProfileService {
 			}
 			if (statusCode === 402) {
 				return { status: 'credits-unavailable', detail: `${profile.provider} reported unavailable or expired account credits. Add credits or select another configured provider; Deterministic Git and DiffGraph workflows remain available.` };
+			}
+			if (profile.provider === 'anthropic' && statusCode === 400 && this.isAnthropicCreditError(body)) {
+				return { status: 'credits-unavailable', detail: 'anthropic reported unavailable account credits. Add credits or select another configured provider; Deterministic Git and DiffGraph workflows remain available.' };
 			}
 			if (statusCode === 404) {
 				return { status: 'unsupported-model', detail: `${profile.provider} could not find the configured model. Choose a model available to this account or endpoint.` };
@@ -242,10 +265,42 @@ export class AiProviderProfileService {
 		const baseUrl = new URL(profile.baseUrl!);
 		const basePath = baseUrl.pathname.replace(/\/+$/, '');
 		baseUrl.pathname = profile.provider === 'anthropic'
-			? `${basePath}/v1/models/${encodeURIComponent(profile.model!)}`
+			? `${basePath}/v1/messages`
 			: `${basePath}/models/${encodeURIComponent(profile.model!)}`;
 		baseUrl.search = '';
 		return baseUrl;
+	}
+
+	private static modelRequestOptions(profile: AiProviderProfile): ProviderRequestOptions {
+		if (profile.provider !== 'anthropic') {
+			return { method: 'GET' };
+		}
+		// Anthropic does not expose a model lookup endpoint. A one-token Messages
+		// request is the minimal authenticated capability check for the chosen model.
+		return {
+			method: 'POST',
+			readErrorBody: true,
+			body: JSON.stringify({
+				model: profile.model,
+				max_tokens: 1,
+				messages: [{ role: 'user', content: 'Reply with OK.' }],
+			}),
+		};
+	}
+
+	private static isAnthropicCreditError(body: string | undefined): boolean {
+		if (!body) {
+			return false;
+		}
+		try {
+			const error = JSON.parse(body) as { type?: unknown; error?: { type?: unknown; message?: unknown } };
+			return error.type === 'error'
+				&& error.error?.type === 'invalid_request_error'
+				&& typeof error.error.message === 'string'
+				&& /credit balance is too low/i.test(error.error.message);
+		} catch {
+			return false;
+		}
 	}
 
 	private static isLoopbackHost(hostname: string): boolean {
@@ -255,15 +310,38 @@ export class AiProviderProfileService {
 		return isIP(hostname) === 4 && hostname.split('.', 1)[0] === '127';
 	}
 
-	private static requestModel(url: URL, headers: Record<string, string>): Promise<number> {
+	private static requestModel(url: URL, headers: Record<string, string>, options: ProviderRequestOptions): Promise<number | ProviderResponse> {
 		const client = url.protocol === 'https:' ? https : http;
 		return new Promise((resolve, reject) => {
-			const request = client.get(url, { headers, timeout: 8000 }, response => {
-				response.resume();
-				resolve(response.statusCode ?? 0);
+			const request = client.request(url, { headers, method: options.method, timeout: 8000 }, response => {
+				if (!options.readErrorBody || response.statusCode !== 400) {
+					response.resume();
+					resolve(response.statusCode ?? 0);
+					return;
+				}
+				let body = '';
+				const deadline = setTimeout(() => request.destroy(new Error('Provider response body timed out')), AiProviderProfileService.errorBodyDeadlineMs);
+				const settle = <T>(callback: (value: T) => void, value: T) => {
+					clearTimeout(deadline);
+					callback(value);
+				};
+				response.setEncoding('utf8');
+				response.on('data', chunk => { body += chunk; });
+				response.once('error', error => settle(reject, error));
+				response.once('aborted', () => settle(reject, new Error('Provider response was aborted')));
+				response.once('close', () => {
+					if (!response.complete) {
+						settle(reject, new Error('Provider response closed before completion'));
+					}
+				});
+				response.once('end', () => settle(resolve, { statusCode: response.statusCode ?? 0, body }));
 			});
 			request.once('timeout', () => request.destroy(new Error('Provider request timed out')));
 			request.once('error', reject);
+			if (options.body) {
+				request.write(options.body);
+			}
+			request.end();
 		});
 	}
 

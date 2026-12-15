@@ -1,4 +1,5 @@
 import * as assert from 'assert';
+import * as http from 'http';
 import { AiProviderProfileService } from '../services/AiProviderProfileService';
 
 suite('AiProviderProfileService', () => {
@@ -286,23 +287,115 @@ suite('AiProviderProfileService', () => {
 		assert.strictEqual(authorization, 'Bearer first-run-key');
 	});
 
-	test('direct-provider preflight authenticates with the SecretStorage key without exposing it in the result', async () => {
+	test('direct-provider preflight uses each provider’s authenticated model check without exposing keys in the result', async () => {
 		for (const provider of ['openai', 'anthropic'] as const) {
 			const profile = AiProviderProfileService.normalize({
 				provider, capabilities: ['prose'], authSource: 'secret-storage',
 			});
+			let observedUrl: URL | undefined;
 			let observedHeaders: Record<string, string> | undefined;
-			const result = await AiProviderProfileService.preflight(profile, { get: async () => 'stored-secret-value' } as any, async (_url, headers) => {
+			let observedOptions: { method: string; body?: string } | undefined;
+			const result = await AiProviderProfileService.preflight(profile, { get: async () => 'stored-secret-value' } as any, async (url, headers, options) => {
+				observedUrl = url;
 				observedHeaders = headers;
+				observedOptions = options;
 				return 200;
 			});
 			assert.strictEqual(result.status, 'ready');
 			assert.ok(!result.detail.includes('stored-secret-value'));
 			if (provider === 'openai') {
+				assert.strictEqual(observedUrl?.toString(), 'https://api.openai.com/v1/models/gpt-4.1-mini');
 				assert.deepStrictEqual(observedHeaders, { authorization: 'Bearer stored-secret-value' });
+				assert.deepStrictEqual(observedOptions, { method: 'GET' });
 			} else {
-				assert.deepStrictEqual(observedHeaders, { 'x-api-key': 'stored-secret-value', 'anthropic-version': '2023-06-01' });
+				assert.strictEqual(observedUrl?.toString(), 'https://api.anthropic.com/v1/messages');
+				assert.deepStrictEqual(observedHeaders, {
+					'content-type': 'application/json',
+					'x-api-key': 'stored-secret-value',
+					'anthropic-version': '2023-06-01',
+				});
+				assert.deepStrictEqual(JSON.parse(observedOptions?.body ?? ''), {
+					model: 'claude-3-5-haiku-latest',
+					max_tokens: 1,
+					messages: [{ role: 'user', content: 'Reply with OK.' }],
+				});
+				assert.strictEqual(observedOptions?.method, 'POST');
 			}
+		}
+	});
+
+	test('maps Anthropic low-credit 400 responses to credit guidance without exposing the response body', async () => {
+		const profile = AiProviderProfileService.normalize({
+			provider: 'anthropic', capabilities: ['prose'], authSource: 'secret-storage',
+		});
+		const result = await AiProviderProfileService.preflight(profile, { get: async () => 'stored-secret-value' } as any, async (_url, _headers, options) => {
+			assert.strictEqual(options.readErrorBody, true);
+			return {
+				statusCode: 400,
+				body: JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } }),
+			};
+		});
+		assert.strictEqual(result.status, 'credits-unavailable');
+		assert.match(result.detail, /Add credits/i);
+		assert.ok(!result.detail.includes('stored-secret-value'));
+		assert.ok(!result.detail.includes('credit balance is too low'));
+	});
+
+	test('keeps unrelated Anthropic 400 responses as connection failures', async () => {
+		const profile = AiProviderProfileService.normalize({
+			provider: 'anthropic', capabilities: ['prose'], authSource: 'secret-storage',
+		});
+		const result = await AiProviderProfileService.preflight(profile, { get: async () => 'stored-secret-value' } as any, async () => ({
+			statusCode: 400,
+			body: JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Malformed request.' } }),
+		}));
+		assert.strictEqual(result.status, 'connection-failed');
+		assert.ok(!result.detail.includes('stored-secret-value'));
+	});
+
+	test('does not leave provider preflight pending when an Anthropic error response is truncated', async () => {
+		const server = http.createServer((_request, response) => {
+			response.writeHead(400, { 'content-type': 'application/json', 'content-length': '100' });
+			response.write('{}');
+			response.destroy();
+		});
+		await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+		const address = server.address();
+		assert.ok(address && typeof address !== 'string');
+		const profile = {
+			...AiProviderProfileService.normalize({ provider: 'anthropic', capabilities: ['prose'], authSource: 'secret-storage' }),
+			baseUrl: `http://127.0.0.1:${address.port}`,
+		};
+		try {
+			const result = await AiProviderProfileService.preflight(profile, { get: async () => 'stored-secret-value' } as any);
+			assert.strictEqual(result.status, 'connection-failed');
+		} finally {
+			await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+		}
+	});
+
+	test('bounds the total time spent reading a slowly streaming Anthropic error response', async () => {
+		const server = http.createServer((_request, response) => {
+			response.writeHead(400, { 'content-type': 'application/json' });
+			const interval = setInterval(() => response.write(' '), 10);
+			response.once('close', () => clearInterval(interval));
+		});
+		await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+		const address = server.address();
+		assert.ok(address && typeof address !== 'string');
+		const profile = {
+			...AiProviderProfileService.normalize({ provider: 'anthropic', capabilities: ['prose'], authSource: 'secret-storage' }),
+			baseUrl: `http://127.0.0.1:${address.port}`,
+		};
+		const service = AiProviderProfileService as any;
+		const originalDeadline = service.errorBodyDeadlineMs;
+		service.errorBodyDeadlineMs = 50;
+		try {
+			const result = await AiProviderProfileService.preflight(profile, { get: async () => 'stored-secret-value' } as any);
+			assert.strictEqual(result.status, 'connection-timed-out');
+		} finally {
+			service.errorBodyDeadlineMs = originalDeadline;
+			await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
 		}
 	});
 

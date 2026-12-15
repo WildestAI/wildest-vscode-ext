@@ -1,4 +1,5 @@
 import * as assert from 'assert';
+import * as http from 'http';
 import { AiProviderProfileService } from '../services/AiProviderProfileService';
 
 suite('AiProviderProfileService', () => {
@@ -350,6 +351,27 @@ suite('AiProviderProfileService', () => {
 		}));
 		assert.strictEqual(result.status, 'connection-failed');
 		assert.ok(!result.detail.includes('stored-secret-value'));
+	});
+
+	test('does not leave provider preflight pending when an Anthropic error response is truncated', async () => {
+		const server = http.createServer((_request, response) => {
+			response.writeHead(400, { 'content-type': 'application/json', 'content-length': '100' });
+			response.write('{}');
+			response.destroy();
+		});
+		await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+		const address = server.address();
+		assert.ok(address && typeof address !== 'string');
+		const profile = {
+			...AiProviderProfileService.normalize({ provider: 'anthropic', capabilities: ['prose'], authSource: 'secret-storage' }),
+			baseUrl: `http://127.0.0.1:${address.port}`,
+		};
+		try {
+			const result = await AiProviderProfileService.preflight(profile, { get: async () => 'stored-secret-value' } as any);
+			assert.strictEqual(result.status, 'connection-failed');
+		} finally {
+			await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+		}
 	});
 
 	test('preflight reports missing credentials and network failures without leaking key material', async () => {

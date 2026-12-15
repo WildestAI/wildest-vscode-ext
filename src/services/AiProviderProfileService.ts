@@ -169,7 +169,13 @@ export class AiProviderProfileService {
 		return { status: 'ready', detail: `${profile.provider} is configured for optional prose enrichment. Keys are stored in VS Code SecretStorage.` };
 	}
 
-	/** Performs a user-invoked, metadata-only provider check without logging the key. */
+	/**
+	 * Performs a user-invoked provider check without logging the key. OpenAI and
+	 * OpenAI-compatible providers use metadata-only model lookups. Anthropic has
+	 * no equivalent lookup, so it receives a fixed one-token "Reply with OK."
+	 * Messages request that can consume credit. Configure runs this same check
+	 * automatically after saving an enabled provider.
+	 */
 	public static async preflight(
 		profile: AiProviderProfile,
 		secrets: vscode.SecretStorage,
@@ -315,6 +321,13 @@ export class AiProviderProfileService {
 				let body = '';
 				response.setEncoding('utf8');
 				response.on('data', chunk => { body += chunk; });
+				response.once('error', reject);
+				response.once('aborted', () => reject(new Error('Provider response was aborted')));
+				response.once('close', () => {
+					if (!response.complete) {
+						reject(new Error('Provider response closed before completion'));
+					}
+				});
 				response.once('end', () => resolve({ statusCode: response.statusCode ?? 0, body }));
 			});
 			request.once('timeout', () => request.destroy(new Error('Provider request timed out')));

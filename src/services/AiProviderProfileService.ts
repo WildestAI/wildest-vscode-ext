@@ -61,6 +61,7 @@ function isStringArray(value: unknown): value is string[] {
  * VS Code SecretStorage and are never returned by this service or written to logs.
  */
 export class AiProviderProfileService {
+	private static errorBodyDeadlineMs = 8_000;
 	public static normalize(value: unknown): AiProviderProfile {
 		if (value === undefined || value === null) {
 			return { provider: 'disabled', ...defaults.disabled };
@@ -319,16 +320,21 @@ export class AiProviderProfileService {
 					return;
 				}
 				let body = '';
+				const deadline = setTimeout(() => request.destroy(new Error('Provider response body timed out')), AiProviderProfileService.errorBodyDeadlineMs);
+				const settle = <T>(callback: (value: T) => void, value: T) => {
+					clearTimeout(deadline);
+					callback(value);
+				};
 				response.setEncoding('utf8');
 				response.on('data', chunk => { body += chunk; });
-				response.once('error', reject);
-				response.once('aborted', () => reject(new Error('Provider response was aborted')));
+				response.once('error', error => settle(reject, error));
+				response.once('aborted', () => settle(reject, new Error('Provider response was aborted')));
 				response.once('close', () => {
 					if (!response.complete) {
-						reject(new Error('Provider response closed before completion'));
+						settle(reject, new Error('Provider response closed before completion'));
 					}
 				});
-				response.once('end', () => resolve({ statusCode: response.statusCode ?? 0, body }));
+				response.once('end', () => settle(resolve, { statusCode: response.statusCode ?? 0, body }));
 			});
 			request.once('timeout', () => request.destroy(new Error('Provider request timed out')));
 			request.once('error', reject);

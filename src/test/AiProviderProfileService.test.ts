@@ -374,6 +374,31 @@ suite('AiProviderProfileService', () => {
 		}
 	});
 
+	test('bounds the total time spent reading a slowly streaming Anthropic error response', async () => {
+		const server = http.createServer((_request, response) => {
+			response.writeHead(400, { 'content-type': 'application/json' });
+			const interval = setInterval(() => response.write(' '), 10);
+			response.once('close', () => clearInterval(interval));
+		});
+		await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+		const address = server.address();
+		assert.ok(address && typeof address !== 'string');
+		const profile = {
+			...AiProviderProfileService.normalize({ provider: 'anthropic', capabilities: ['prose'], authSource: 'secret-storage' }),
+			baseUrl: `http://127.0.0.1:${address.port}`,
+		};
+		const service = AiProviderProfileService as any;
+		const originalDeadline = service.errorBodyDeadlineMs;
+		service.errorBodyDeadlineMs = 50;
+		try {
+			const result = await AiProviderProfileService.preflight(profile, { get: async () => 'stored-secret-value' } as any);
+			assert.strictEqual(result.status, 'connection-timed-out');
+		} finally {
+			service.errorBodyDeadlineMs = originalDeadline;
+			await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+		}
+	});
+
 	test('preflight reports missing credentials and network failures without leaking key material', async () => {
 		const profile = AiProviderProfileService.normalize({
 			provider: 'anthropic', capabilities: ['prose'], authSource: 'secret-storage',

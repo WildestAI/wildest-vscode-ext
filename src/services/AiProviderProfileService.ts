@@ -352,6 +352,7 @@ export class AiProviderProfileService {
 		configuration = vscode.workspace.getConfiguration('wildestai'),
 	): Promise<void> {
 		const normalized = this.normalize(profile);
+		const previous = this.getProfileOrDefault(configuration);
 		if (normalized.provider !== 'disabled' && normalized.authSource === 'secret-storage') {
 			if (typeof apiKey !== 'string' || apiKey.trim().length === 0) {
 				throw new Error('An API key is required before enabling an AI provider.');
@@ -359,6 +360,26 @@ export class AiProviderProfileService {
 			await secrets.store(this.secretKey(normalized.provider), apiKey);
 		}
 		await configuration.update(profileSetting, normalized, vscode.ConfigurationTarget.Global);
+		// A credential-free local endpoint must not retain a key from an earlier
+		// configuration of the same provider. Publish the profile first so a
+		// settings failure never discards a usable key, then roll it back if the
+		// stale-key cleanup cannot be completed.
+		if (normalized.provider === 'openai-compatible' && normalized.authSource === 'none') {
+			try {
+				await secrets.delete(this.secretKey(normalized.provider));
+			} catch (deletionError) {
+				try {
+					await configuration.update(profileSetting, previous, vscode.ConfigurationTarget.Global);
+				} catch (rollbackError) {
+					const deletionDetail = deletionError instanceof Error ? deletionError.message : String(deletionError);
+					const rollbackDetail = rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
+					throw new Error(
+						`Could not remove the stale ${normalized.provider} key: ${deletionDetail}. The provider profile could not be restored: ${rollbackDetail}. The key may still be stored; configure ${normalized.provider} again, then retry without an API key.`,
+					);
+				}
+				throw deletionError;
+			}
+		}
 	}
 
 	/**

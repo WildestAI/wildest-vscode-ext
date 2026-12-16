@@ -107,6 +107,48 @@ suite('AiProviderProfileService', () => {
 		assert.deepStrictEqual(events, ['store', 'update']);
 	});
 
+	test('removes a stale key when configuring a credential-free local provider', async () => {
+		const events: string[] = [];
+		const secrets = { delete: async (key: string) => { events.push(`delete:${key}`); } } as any;
+		const configuration = {
+			get: () => ({ provider: 'openai-compatible', baseUrl: 'http://127.0.0.1:11434/v1', model: 'local-model', capabilities: ['prose'], authSource: 'secret-storage' }),
+			update: async (key: string, value: unknown) => { events.push(`update:${key}:${JSON.stringify(value)}`); },
+		} as any;
+		const profile = AiProviderProfileService.normalize({
+			provider: 'openai-compatible', baseUrl: 'http://127.0.0.1:11434/v1', model: 'local-model', capabilities: ['prose'], authSource: 'none',
+		});
+
+		await AiProviderProfileService.saveProfile(profile, secrets, undefined, configuration);
+
+		assert.deepStrictEqual(events, [
+			'update:ai.providerProfile:{"provider":"openai-compatible","baseUrl":"http://127.0.0.1:11434/v1","model":"local-model","capabilities":["prose"],"authSource":"none"}',
+			'delete:wildestai.ai.provider-key.openai-compatible',
+		]);
+	});
+
+	test('restores the previous profile when stale local-provider key removal fails', async () => {
+		const events: string[] = [];
+		const previous = { provider: 'openai-compatible', baseUrl: 'http://127.0.0.1:11434/v1', model: 'local-model', capabilities: ['prose'], authSource: 'secret-storage' };
+		const secrets = { delete: async () => { events.push('delete'); throw new Error('SecretStorage unavailable'); } } as any;
+		const configuration = {
+			get: () => previous,
+			update: async (key: string, value: unknown) => { events.push(`update:${key}:${JSON.stringify(value)}`); },
+		} as any;
+		const profile = AiProviderProfileService.normalize({
+			provider: 'openai-compatible', baseUrl: 'http://127.0.0.1:11434/v1', model: 'local-model', capabilities: ['prose'], authSource: 'none',
+		});
+
+		await assert.rejects(
+			AiProviderProfileService.saveProfile(profile, secrets, undefined, configuration),
+			/SecretStorage unavailable/,
+		);
+		assert.deepStrictEqual(events, [
+			'update:ai.providerProfile:{"provider":"openai-compatible","baseUrl":"http://127.0.0.1:11434/v1","model":"local-model","capabilities":["prose"],"authSource":"none"}',
+			'delete',
+			'update:ai.providerProfile:{"provider":"openai-compatible","baseUrl":"http://127.0.0.1:11434/v1","model":"local-model","capabilities":["prose"],"authSource":"secret-storage"}',
+		]);
+	});
+
 	test('disables optional AI and removes only the active provider key', async () => {
 		const events: string[] = [];
 		const secrets = { delete: async (key: string) => { events.push(`delete:${key}`); } } as any;
